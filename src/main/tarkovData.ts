@@ -102,7 +102,8 @@ export function getItems(mode: GameMode) {
 }
 
 export function getMapMeta(mode: GameMode) {
-  return cached<MapMeta>(`j-maps-${mode}`, 24 * HOUR, async () => {
+  // "maps2": copies cached before 0.1.7 have no boss spawns.
+  return cached<MapMeta>(`j-maps2-${mode}`, 24 * HOUR, async () => {
     const db = await fromDb<MapMeta>(mode, "maps");
     if (db) return db;
     const [data, en] = await Promise.all([fetchJson<{ maps: unknown }>(mode, "maps"), fetchJson<Lang>(mode, "maps_en")]);
