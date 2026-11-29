@@ -1,0 +1,96 @@
+// tarkov.dev JSON files → overlay shapes, with small copies of the real file formats.
+// Run with: npm test
+const assert = require("assert");
+const J = require("../dist/main/jsonData.js");
+const { toQuest } = require("../dist/main/quests.js");
+const { bestCrafts, hideoutPlan } = require("../dist/main/between.js");
+const { toPriceItem, withExtras } = require("../dist/main/tarkovApi.js");
+
+const traders = { p1: { id: "p1", name: "p1 Nickname", normalizedName: "prapor" }, t1: { id: "t1", name: "t1 Nickname", normalizedName: "therapist" } };
+const T = J.buildTraders(traders, { "p1 Nickname": "Prapor", "t1 Nickname": "Therapist" });
+assert.equal(T.p1.name, "Prapor");
+
+const item = (id, extra = {}) => ({ id, name: `${id} Name`, shortName: `${id} ShortName`, normalizedName: id, width: 1, height: 1, types: [], sellToTrader: [], buyFromTrader: [], ...extra });
+const items = {
+  gpu: item("gpu", { width: 2, avg24hPrice: 400000, lastLowPrice: 390000, sellToTrader: [{ trader: "t1", price: 100000, priceRUB: 100000 }] }),
+  ammo: item("ammo", { avg24hPrice: 1000, properties: { propertiesType: "ItemPropertiesAmmo", caliber: "Caliber556x45NATO", damage: 49, penetrationPower: 44, armorDamage: 47, fragmentationChance: 0.44, projectileCount: 1, initialSpeed: 945, tracer: false } }),
+  wires: item("wires", { avg24hPrice: 9000, buyFromTrader: [{ trader: "p1", priceRUB: 8000 }] }),
+  key: item("key"),
+  rub: item("rub"),
+};
+const en = { "gpu Name": "Graphics card", "gpu ShortName": "GPU", "ammo Name": "5.56x45mm M855A1", "ammo ShortName": "M855A1", "wires Name": "Bundle of wires", "wires ShortName": "Wires", "key Name": "Dorm room 114 key", "key ShortName": "114", "rub Name": "Roubles", "rub ShortName": "RUB" };
+const I = J.buildItems(items, en, T);
+assert.equal(I.gpu.name, "Graphics card");
+assert.deepEqual(I.gpu.sellFor.map((s) => [s.vendor.name, s.priceRUB]), [["Therapist", 100000], ["Flea Market", 400000]]);
+assert.equal(I.wires.buyFor[0].priceRUB, 8000);
+assert.equal(I.ammo.properties.penetrationPower, 44);
+assert.equal(I.gpu.properties, null);
+
+const M = J.buildMaps({ m1: { id: "m1", name: "m1 Name", normalizedName: "customs", extracts: [{ name: "ex_rail", faction: "pmc", position: { x: 1, y: 0, z: 2 } }, { name: "nopos" }] } }, { "m1 Name": "Customs", ex_rail: "Railroad" });
+assert.deepEqual(M.maps.m1, { name: "Customs", normalizedName: "customs" });
+assert.deepEqual(M.extracts.customs, [{ name: "Railroad", faction: "pmc", x: 1, z: 2 }]);
+
+const tasks = {
+  q1: { id: "q1", name: "q1 name", trader: "t1", map: "m1", minPlayerLevel: 5, kappaRequired: false, wikiLink: "https://escapefromtarkov.fandom.com/wiki/X",
+    objectives: [
+      { id: "o1", description: "o1", type: "findQuestItem", optional: false, maps: ["m1"], requiredKeys: [["key"]], possibleLocations: [{ map: "m1", positions: [{ x: 10, y: 0, z: 20 }] }] },
+      { id: "o2", description: "o2", type: "giveItem", optional: false, maps: [], count: 2, foundInRaid: true, items: ["gpu"] },
+      { id: "o3", description: "o3", type: "visit", optional: true, maps: ["m1"], zones: [{ map: "m1", position: { x: 5, y: 0, z: 5 } }] },
+    ] },
+};
+const Q = J.buildTasks(tasks, { "q1 name": "Health Care Privacy - Part 2", o1: "Obtain the journal", o2: "Hand over 2 GPUs", o3: "Visit the dorms" }, I, T, M.maps);
+const quest = toQuest(Q[0], "started", true, new Set());
+assert.equal(quest.name, "Health Care Privacy - Part 2");
+assert.equal(quest.trader, "Therapist");
+assert.deepEqual(quest.mapKeys, ["customs"]);
+assert.deepEqual(quest.steps.map((s) => s.text), ["Obtain the journal", "Hand over 2 GPUs", "Visit the dorms"]);
+assert.deepEqual(quest.steps[0].keys, [["114"]]);
+assert.deepEqual(quest.steps[0].spots, [{ mapKey: "customs", x: 10, z: 20 }]);
+assert.equal(quest.steps[1].fir, true);
+assert.deepEqual(quest.steps[2].spots, [{ mapKey: "customs", x: 5, z: 5 }]);
+
+const hideout = {
+  s1: { id: "s1", name: "hideout_area_2_name", normalizedName: "workbench", levels: [
+    { level: 1, constructionTime: 3600, itemRequirements: [{ item: "wires", count: 3 }, { item: "rub", count: 50000 }], stationLevelRequirements: [], traderRequirements: [{ trader: "p1", requirementType: "level", value: 2 }], skillRequirements: [{ skill: "HideoutManagement", level: 2 }] },
+  ] },
+  s2: { id: "s2", name: "hideout_area_3_name", normalizedName: "lavatory", levels: [
+    { level: 1, constructionTime: 0, itemRequirements: [], stationLevelRequirements: [{ station: "s1", level: 1 }], traderRequirements: [], skillRequirements: [] },
+  ] },
+};
+const S = J.buildHideout(hideout, { hideout_area_2_name: "Workbench", hideout_area_3_name: "Lavatory" }, I, T);
+assert.deepEqual(S.map((s) => s.name), ["Workbench", "Lavatory"]);
+const plan = hideoutPlan(S, {});
+assert.equal(plan.next[0].station, "Workbench");
+assert.deepEqual(plan.next[0].items, [{ name: "Wires", count: 3 }]);
+assert.deepEqual(plan.next[0].traders, ["Prapor LL2"]);
+assert.deepEqual(plan.next[0].skills, ["Hideout Management 2"]);
+assert.deepEqual(plan.blocked, [{ station: "Lavatory", level: 1, needs: ["Workbench 1"] }]);
+
+const C = J.buildCrafts([
+  { id: "c1", station: "s1", level: 1, duration: 3600, requiredItems: [{ item: "wires", count: 2 }, { item: "key", count: 1, attributes: { tool: true } }], productItem: { item: "gpu", count: 1 } },
+  { id: "c2", station: "s1", level: 1, duration: 60, requiredItems: [{ item: "missing", count: 1 }], productItem: { item: "gpu", count: 1 } },
+], I, S);
+assert.equal(C.length, 1, "crafts with unknown items are skipped");
+const best = bestCrafts(C, 5);
+assert.equal(best[0].station, "Workbench 1");
+assert.equal(best[0].profit, 400000 - 2 * 8000, "tool isn't counted, wires bought from the trader");
+
+const B = J.buildBarters([{ id: "b1", trader: "p1", taskUnlock: "q1", minTraderLevel: 3, requiredItems: [{ item: "wires", count: 1 }], offeredItem: { item: "ammo", count: 30 } }], T);
+assert.deepEqual(B[0], { trader: "Prapor", level: 3, taskUnlock: "q1", required: [{ id: "wires", count: 1 }], offered: { id: "ammo", count: 30 } });
+
+const hits = J.searchItems(I, "m855");
+assert.equal(hits[0].id, "ammo");
+assert.equal(J.searchItems(I, "gpu")[0].id, "gpu");
+assert.equal(J.searchItems(I, "x").length, 0);
+const pi = toPriceItem(withExtras(I.ammo, I, B, Q));
+assert.equal(pi.ammo.caliber, "5.56x45");
+assert.equal(pi.barters[0].trader, "Prapor");
+assert.equal(pi.barters[0].unlock, "Health Care Privacy - Part 2");
+assert.equal(pi.barters[0].cost, 8000);
+assert.equal(pi.barters[0].value, 30000);
+const gp = toPriceItem(withExtras(I.gpu, I, B, Q));
+assert.deepEqual(gp.questNames, ["Health Care Privacy - Part 2"]);
+assert.equal(gp.bestTrader.name, "Therapist");
+assert.equal(J.buildAmmo(I).length, 1);
+
+console.log("jsonData: tarkov.dev JSON files build every panel's data");

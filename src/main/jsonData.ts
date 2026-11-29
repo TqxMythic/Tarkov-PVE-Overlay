@@ -1,0 +1,282 @@
+// Turns tarkov.dev's static JSON files (https://json.tarkov.dev/<mode>/<file>) into the shapes the
+// overlay uses. Those files reference everything by id and keep names in separate "<file>_en"
+// translation files, so each builder joins them here. No Electron imports, so tests can run it.
+import type { Extract } from "../shared/types";
+import type { AmmoInfo, CraftInfo, StationInfo, TaskInfo } from "./tarkovData";
+
+type Dict<T = any> = Record<string, T>;
+/** A "<file>_en" translation table: key → English text. */
+export type Lang = Dict<string>;
+
+const list = <T = any>(v: unknown): T[] => (Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v as Dict) : []);
+
+/** Translated text for a key; unknown keys come back as they are (some fields are already plain text). */
+export const tr = (en: Lang | undefined, key: unknown): string => (typeof key === "string" ? en?.[key] ?? key : "");
+
+const FLEA = { name: "Flea Market", normalizedName: "flea-market" };
+
+export interface Vendor {
+  name: string;
+  normalizedName: string;
+}
+export interface IndexedItem {
+  id: string;
+  name: string;
+  shortName: string;
+  normalizedName: string;
+  width: number;
+  height: number;
+  iconLink: string | null;
+  avg24hPrice: number | null;
+  lastLowPrice: number | null;
+  updated: string | null;
+  types: string[];
+  sellFor: { priceRUB: number | null; vendor: Vendor }[];
+  buyFor: { priceRUB: number | null; vendor: Vendor }[];
+  properties: {
+    caliber: string | null;
+    damage: number;
+    penetrationPower: number;
+    armorDamage: number;
+    fragmentationChance: number;
+    projectileCount: number | null;
+    initialSpeed: number | null;
+    tracer: boolean;
+  } | null;
+}
+export type ItemIndex = Dict<IndexedItem>;
+
+/** trader id → name, from traders + traders_en. */
+export function buildTraders(traders: Dict | undefined, en: Lang | undefined): Dict<Vendor> {
+  const out: Dict<Vendor> = {};
+  for (const t of list(traders)) if (t?.id) out[t.id] = { name: tr(en, t.name), normalizedName: t.normalizedName ?? "" };
+  return out;
+}
+
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+
+/** Every item with names, size, flea and trader prices, and ammo stats. */
+export function buildItems(items: Dict | undefined, en: Lang | undefined, traders: Dict<Vendor>): ItemIndex {
+  const out: ItemIndex = {};
+  for (const it of list(items)) {
+    if (!it?.id) continue;
+    const vendor = (id: unknown): Vendor => traders[String(id)] ?? { name: "Trader", normalizedName: "" };
+    const avg = num(it.avg24hPrice);
+    const low = num(it.lastLowPrice);
+    const sellFor: IndexedItem["sellFor"] = list(it.sellToTrader)
+      .filter((s) => num(s?.priceRUB))
+      .map((s) => ({ priceRUB: s.priceRUB, vendor: vendor(s.trader) }));
+    const buyFor: IndexedItem["buyFor"] = list(it.buyFromTrader)
+      .filter((s) => num(s?.priceRUB))
+      .map((s) => ({ priceRUB: s.priceRUB, vendor: vendor(s.trader) }));
+    if (avg || low) {
+      sellFor.push({ priceRUB: avg ?? low, vendor: FLEA });
+      buyFor.push({ priceRUB: low ?? avg, vendor: FLEA });
+    }
+    const p = it.properties;
+    const ammo =
+      p && p.propertiesType === "ItemPropertiesAmmo" && typeof p.damage === "number" && typeof p.penetrationPower === "number"
+        ? {
+            caliber: p.caliber ?? null,
+            damage: p.damage,
+            penetrationPower: p.penetrationPower,
+            armorDamage: p.armorDamage ?? 0,
+            fragmentationChance: p.fragmentationChance ?? 0,
+            projectileCount: p.projectileCount ?? 1,
+            initialSpeed: p.initialSpeed ?? null,
+            tracer: !!p.tracer,
+          }
+        : null;
+    out[it.id] = {
+      id: it.id,
+      name: tr(en, it.name),
+      shortName: tr(en, it.shortName),
+      normalizedName: it.normalizedName ?? "",
+      width: it.width || 1,
+      height: it.height || 1,
+      iconLink: typeof it.iconLink === "string" ? it.iconLink : null,
+      avg24hPrice: avg,
+      lastLowPrice: low,
+      updated: it.updated ?? null,
+      types: list<string>(it.types),
+      sellFor,
+      buyFor,
+      properties: ammo,
+    };
+  }
+  return out;
+}
+
+export interface MapMeta {
+  /** map id → names. */
+  maps: Dict<{ name: string; normalizedName: string }>;
+  /** normalizedName → extracts. */
+  extracts: Dict<Extract[]>;
+}
+
+export function buildMaps(maps: Dict | undefined, en: Lang | undefined): MapMeta {
+  const out: MapMeta = { maps: {}, extracts: {} };
+  for (const m of list(maps)) {
+    if (!m?.id || !m.normalizedName) continue;
+    out.maps[m.id] = { name: tr(en, m.name), normalizedName: m.normalizedName };
+    out.extracts[m.normalizedName] = list(m.extracts)
+      .filter((e) => e?.position && Number.isFinite(e.position.x) && Number.isFinite(e.position.z))
+      .map((e) => ({ name: tr(en, e.name), faction: e.faction ?? "shared", x: e.position.x, z: e.position.z }));
+  }
+  return out;
+}
+
+const itemRef = (items: ItemIndex, id: unknown) => {
+  const it = items[String(id)];
+  return it ? { id: it.id, name: it.name, shortName: it.shortName } : null;
+};
+
+/** Quests with readable steps, map names, key names and spots. */
+export function buildTasks(tasks: Dict | undefined, en: Lang | undefined, items: ItemIndex, traders: Dict<Vendor>, maps: MapMeta["maps"]): TaskInfo[] {
+  const mapOf = (id: unknown) => maps[String(id)] ?? null;
+  const out: TaskInfo[] = [];
+  for (const t of list(tasks)) {
+    if (!t?.id) continue;
+    out.push({
+      id: t.id,
+      name: tr(en, t.name),
+      minPlayerLevel: t.minPlayerLevel ?? null,
+      wikiLink: t.wikiLink ?? null,
+      kappaRequired: !!t.kappaRequired,
+      trader: traders[t.trader] ? { name: traders[t.trader].name } : null,
+      map: t.map ? mapOf(t.map) : null,
+      objectives: list(t.objectives).map((o) => ({
+        id: o.id ?? null,
+        type: o.type ?? "",
+        description: tr(en, o.description),
+        optional: !!o.optional,
+        maps: list(o.maps).map(mapOf).filter((m): m is NonNullable<typeof m> => !!m),
+        count: typeof o.count === "number" ? o.count : undefined,
+        foundInRaid: !!o.foundInRaid,
+        items: list(o.items ?? (o.item ? [o.item] : []))
+          .map((id) => itemRef(items, typeof id === "string" ? id : id?.id))
+          .filter((i): i is NonNullable<typeof i> => !!i),
+        requiredKeys: list(o.requiredKeys).map((alts) =>
+          list(alts).map((id) => {
+            const k = items[String(typeof id === "string" ? id : id?.id)];
+            return k ? { shortName: k.shortName || k.name } : null;
+          }),
+        ),
+        zones: list(o.zones).map((z) => (z ? { map: mapOf(z.map), position: z.position ?? null } : null)),
+        possibleLocations: list(o.possibleLocations).map((l) => (l ? { map: mapOf(l.map), positions: list(l.positions) } : null)),
+      })),
+    });
+  }
+  return out;
+}
+
+/** Hideout stations with every level's requirements. */
+export function buildHideout(hideout: Dict | undefined, en: Lang | undefined, items: ItemIndex, traders: Dict<Vendor>): StationInfo[] {
+  const stations = list(hideout).filter((s) => s?.id);
+  const names: Dict<string> = Object.fromEntries(stations.map((s) => [s.id, tr(en, s.name)]));
+  const skill = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2");
+  return stations.map((s) => ({
+    id: s.id,
+    name: names[s.id],
+    normalizedName: s.normalizedName ?? "",
+    levels: list(s.levels).map((l) => ({
+      level: l.level,
+      constructionTime: l.constructionTime ?? 0,
+      itemRequirements: list(l.itemRequirements).map((r) => ({ count: r.count ?? 1, item: itemRef(items, r.item) })),
+      stationLevelRequirements: list(l.stationLevelRequirements).map((r) => ({
+        level: r.level,
+        station: names[r.station] ? { id: r.station, name: names[r.station] } : null,
+      })),
+      traderRequirements: list(l.traderRequirements).map((r) => ({
+        value: typeof r.value === "number" ? r.value : null,
+        requirementType: r.requirementType ?? null,
+        trader: traders[r.trader] ? { name: traders[r.trader].name } : null,
+      })),
+      skillRequirements: list(l.skillRequirements).map((r) => ({ name: tr(en, skill(String(r.skill?.name ?? r.skill ?? r.name ?? ""))), level: r.level })),
+    })),
+  }));
+}
+
+/** Hideout crafts with the priced items they take and give. */
+export function buildCrafts(crafts: unknown, items: ItemIndex, stations: StationInfo[]): CraftInfo[] {
+  const stationName: Dict<string> = Object.fromEntries(stations.map((s) => [s.id, s.name]));
+  const out: CraftInfo[] = [];
+  for (const c of list(crafts)) {
+    const product = items[c?.productItem?.item];
+    if (!c?.id || !product) continue;
+    const required = list(c.requiredItems).map((r) => ({
+      count: r.count ?? 1,
+      attributes: r.attributes?.tool ? [{ type: "tool" }] : [],
+      item: items[r.item],
+    }));
+    if (required.some((r) => !r.item)) continue;
+    out.push({
+      id: c.id,
+      duration: c.duration ?? 0,
+      level: c.level ?? 1,
+      station: { id: c.station, name: stationName[c.station] ?? "Hideout" },
+      rewardItems: [{ count: c.productItem.count ?? 1, item: product }],
+      requiredItems: required as CraftInfo["requiredItems"],
+    });
+  }
+  return out;
+}
+
+/** A trader barter, by item id, as kept in the cache. */
+export interface CompactBarter {
+  trader: string;
+  level: number;
+  taskUnlock: string | null;
+  required: { id: string; count: number }[];
+  offered: { id: string; count: number };
+}
+
+export function buildBarters(barters: unknown, traders: Dict<Vendor>): CompactBarter[] {
+  return list(barters)
+    .filter((b) => b?.offeredItem?.item)
+    .map((b) => ({
+      trader: traders[b.trader]?.name ?? "Trader",
+      level: b.minTraderLevel ?? b.level ?? 1,
+      taskUnlock: typeof b.taskUnlock === "string" ? b.taskUnlock : b.taskUnlock?.id ?? null,
+      required: list(b.requiredItems).map((r) => ({ id: String(r.item), count: r.count ?? 1 })),
+      offered: { id: String(b.offeredItem.item), count: b.offeredItem.count ?? 1 },
+    }));
+}
+
+/** Every round in the game, for the "same caliber" list. */
+export function buildAmmo(items: ItemIndex): AmmoInfo[] {
+  return Object.values(items)
+    .filter((i) => i.properties && !i.types.includes("preset"))
+    .map((i) => ({
+      caliber: i.properties!.caliber,
+      damage: i.properties!.damage,
+      penetrationPower: i.properties!.penetrationPower,
+      armorDamage: i.properties!.armorDamage,
+      projectileCount: i.properties!.projectileCount,
+      item: { id: i.id, name: i.name, shortName: i.shortName, avg24hPrice: i.avg24hPrice, lastLowPrice: i.lastLowPrice, buyFor: i.buyFor },
+    }));
+}
+
+/** Name search like the in-game handbook: exact short name first, then names that start with the text. */
+export function searchItems(items: ItemIndex, query: string, limit = 6): IndexedItem[] {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const words = q.split(/\s+/);
+  const scored: { item: IndexedItem; score: number }[] = [];
+  for (const it of Object.values(items)) {
+    if (it.types.includes("preset") || it.types.includes("disabled")) continue;
+    const name = it.name.toLowerCase();
+    const short = it.shortName.toLowerCase();
+    const hay = `${name} ${short}`;
+    if (!words.every((w) => hay.includes(w))) continue;
+    let score = 0;
+    if (short === q) score += 100;
+    if (name === q) score += 90;
+    if (short.startsWith(q)) score += 30;
+    if (name.startsWith(q)) score += 20;
+    if (name.includes(q)) score += 10;
+    score -= name.length / 100;
+    scored.push({ item: it, score });
+  }
+  return scored.sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.item);
+}

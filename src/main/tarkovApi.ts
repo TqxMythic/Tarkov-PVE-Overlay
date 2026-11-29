@@ -1,14 +1,10 @@
-// PVE price lookups from the public tarkov.dev GraphQL API (no key needed).
+// PVE price lookups from tarkov.dev's public JSON data (no key needed).
 // This is public web data only: nothing here touches the game process, its memory or its files.
-import { net } from "electron";
 import type { AmmoStats, BarterOffer, GameMode, PriceItem, PriceSearchResult } from "../shared/types";
-import { PRICE_SEARCH } from "./queries";
-import { buyCost, getAmmo, sellValue, type AmmoInfo } from "./tarkovData";
+import { searchItems, type CompactBarter, type IndexedItem, type ItemIndex } from "./jsonData";
+import { buyCost, getAmmo, getBarters, getItems, getTasks, sellValue, type AmmoInfo, type TaskInfo } from "./tarkovData";
 
-const ENDPOINT = "https://api.tarkov.dev/graphql";
 const CACHE_MS = 5 * 60 * 1000;
-
-
 
 interface RawItem {
   id: string;
@@ -64,15 +60,10 @@ export async function searchPrices(query: string, gameMode: GameMode, demo = fal
   if (hit && Date.now() - hit.fetchedAt < CACHE_MS) return hit;
 
   try {
-    const res = await net.fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ query: PRICE_SEARCH, variables: { name: q, gameMode, limit: 6 } }),
-    });
-    if (!res.ok) throw new Error(`tarkov.dev answered ${res.status}`);
-    const json = (await res.json()) as { data?: { items: RawItem[] }; errors?: { message: string }[] };
-    if (json.errors?.length) throw new Error(json.errors.map((e) => e.message).join("; "));
-    const items = (json.data?.items ?? []).map(toPriceItem);
+    const index = await getItems(gameMode);
+    if (!index.value) throw new Error(index.error ?? "tarkov.dev data unavailable");
+    const [barters, tasks] = await Promise.all([getBarters(gameMode), getTasks(gameMode)]);
+    const items = searchItems(index.value, q, 6).map((it) => toPriceItem(withExtras(it, index.value!, barters.value ?? [], tasks.value ?? [])));
     if (items.some((i) => i.ammo)) {
       const ammo = await getAmmo(gameMode);
       for (const i of items) if (i.ammo) i.ammo.sameCaliber = sameCaliber(ammo.value ?? [], i.ammo.caliber, i.id);
@@ -83,6 +74,31 @@ export async function searchPrices(query: string, gameMode: GameMode, demo = fal
   } catch (err) {
     return { query: q, items: hit?.items ?? [], fetchedAt: hit?.fetchedAt ?? Date.now(), error: String(err instanceof Error ? err.message : err) };
   }
+}
+
+/** Adds the quests that need the item and its trader barters, joined by id. */
+export function withExtras(it: IndexedItem, items: ItemIndex, barters: CompactBarter[], tasks: TaskInfo[]): RawItem {
+  const taskName = new Map(tasks.map((t) => [t.id, t.name]));
+  const usedInTasks = tasks
+    .filter((t) => t.objectives.some((o) => (o.type === "giveItem" || o.type === "findItem") && (o.items?.length ?? 0) <= 10 && o.items?.some((i) => i.id === it.id)))
+    .map((t) => ({ name: t.name }));
+  const ref = (r: { id: string; count: number }) => {
+    const i = items[r.id];
+    return { count: r.count, item: i ? { id: i.id, shortName: i.shortName, avg24hPrice: i.avg24hPrice, lastLowPrice: i.lastLowPrice, buyFor: i.buyFor, sellFor: i.sellFor } : null };
+  };
+  const toRaw = (b: CompactBarter): RawBarter => ({
+    level: b.level,
+    trader: { name: b.trader },
+    taskUnlock: b.taskUnlock ? { name: taskName.get(b.taskUnlock) ?? "a quest" } : null,
+    requiredItems: b.required.map(ref),
+    rewardItems: [ref(b.offered)],
+  });
+  return {
+    ...it,
+    usedInTasks,
+    bartersFor: barters.filter((b) => b.offered.id === it.id).map(toRaw),
+    bartersUsing: barters.filter((b) => b.required.some((r) => r.id === it.id)).map(toRaw),
+  };
 }
 
 export function toPriceItem(raw: RawItem): PriceItem {

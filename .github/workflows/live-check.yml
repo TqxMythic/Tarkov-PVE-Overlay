@@ -1,5 +1,5 @@
-# Checks every tarkov.dev query against the live API. Run it from the Actions tab.
-name: Live API check
+# Runs the overlay's data builders on tarkov.dev's live JSON files. Run it from the Actions tab.
+name: Live data check
 
 on:
   workflow_dispatch:

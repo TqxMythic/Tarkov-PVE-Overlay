@@ -1,26 +1,29 @@
-// Quest, craft and item-name data from tarkov.dev, cached on disk so panels still work offline.
+// Quest, craft, hideout, item and map data from tarkov.dev's static JSON files
+// (https://json.tarkov.dev/<mode>/<file>), cached on disk so panels still work offline.
+// The GraphQL API went down in July 2026; these files are what tarkov.dev itself now serves.
 import { app, net } from "electron";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
-import { AMMO, CRAFTS, HIDEOUT, ITEM_NAMES, TASKS } from "./queries";
 import type { GameMode } from "../shared/types";
+import {
+  buildAmmo, buildBarters, buildCrafts, buildHideout, buildItems, buildMaps, buildTasks, buildTraders,
+  type CompactBarter, type ItemIndex, type Lang, type MapMeta, type Vendor,
+} from "./jsonData";
 
 const dir = () => join(app.getPath("userData"), "data-cache");
+const BASE = "https://json.tarkov.dev";
 
-export async function gql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-  const res = await net.fetch("https://api.tarkov.dev/graphql", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query, variables }),
-  });
-  if (!res.ok) throw new Error(`tarkov.dev answered ${res.status}`);
-  const json = (await res.json()) as { data?: T; errors?: { message: string }[] };
-  if (json.errors?.length) throw new Error(json.errors.map((e) => e.message).join("; "));
-  if (!json.data) throw new Error("tarkov.dev returned no data");
+/** One JSON file from tarkov.dev; returns its `data`. */
+export async function fetchJson<T = any>(mode: GameMode, file: string): Promise<T> {
+  const res = await net.fetch(`${BASE}/${mode}/${file}`, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error(`tarkov.dev (${file}) answered ${res.status}`);
+  const json = (await res.json()) as { data?: T };
+  if (json?.data == null) throw new Error(`tarkov.dev (${file}) returned no data`);
   return json.data;
 }
 
 const mem = new Map<string, { at: number; value: unknown }>();
+const inFlight = new Map<string, Promise<unknown>>();
 
 /** Returns cached data younger than maxAgeMs, else fetches; falls back to stale cache on failure. */
 async function cached<T>(key: string, maxAgeMs: number, fetcher: () => Promise<T>): Promise<{ value: T | null; error: string | null }> {
@@ -35,7 +38,14 @@ async function cached<T>(key: string, maxAgeMs: number, fetcher: () => Promise<T
   }
   if (entry && Date.now() - entry.at < maxAgeMs) return { value: entry.value, error: null };
   try {
-    const value = await fetcher();
+    // Several panels ask at once on startup; download each file only once.
+    let job = inFlight.get(key) as Promise<T> | undefined;
+    if (!job) {
+      job = fetcher();
+      inFlight.set(key, job);
+      job.finally(() => inFlight.delete(key)).catch(() => undefined);
+    }
+    const value = await job;
     entry = { at: Date.now(), value };
     mem.set(key, entry);
     await fs.mkdir(dir(), { recursive: true });
@@ -44,6 +54,37 @@ async function cached<T>(key: string, maxAgeMs: number, fetcher: () => Promise<T
   } catch (err) {
     return { value: entry?.value ?? null, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+const HOUR = 3600_000;
+
+async function must<T>(r: Promise<{ value: T | null; error: string | null }>): Promise<T> {
+  const { value, error } = await r;
+  if (value == null) throw new Error(error ?? "tarkov.dev data unavailable");
+  return value;
+}
+
+export function getTraders(mode: GameMode) {
+  return cached<Record<string, Vendor>>(`j-traders-${mode}`, 24 * HOUR, async () => {
+    const [t, en] = await Promise.all([fetchJson(mode, "traders"), fetchJson<Lang>(mode, "traders_en")]);
+    return buildTraders(t, en);
+  });
+}
+
+/** Every item with prices. Prices move, so this refreshes hourly (the file is ~17 MB). */
+export function getItems(mode: GameMode) {
+  return cached<ItemIndex>(`j-items-${mode}`, HOUR, async () => {
+    const traders = await must(getTraders(mode));
+    const [data, en] = await Promise.all([fetchJson<{ items: unknown }>(mode, "items"), fetchJson<Lang>(mode, "items_en")]);
+    return buildItems(data.items as Record<string, unknown>, en, traders);
+  });
+}
+
+export function getMapMeta(mode: GameMode) {
+  return cached<MapMeta>(`j-maps-${mode}`, 24 * HOUR, async () => {
+    const [data, en] = await Promise.all([fetchJson<{ maps: unknown }>(mode, "maps"), fetchJson<Lang>(mode, "maps_en")]);
+    return buildMaps(data.maps as Record<string, unknown>, en);
+  });
 }
 
 export interface TaskInfo {
@@ -73,7 +114,11 @@ export interface TaskInfo {
 }
 
 export function getTasks(mode: GameMode) {
-  return cached(`tasks3-${mode}`, 24 * 3600_000, async () => (await gql<{ tasks: TaskInfo[] }>(TASKS, { gameMode: mode })).tasks);
+  return cached<TaskInfo[]>(`j-tasks-${mode}`, 24 * HOUR, async () => {
+    const [items, traders, maps] = await Promise.all([must(getItems(mode)), must(getTraders(mode)), must(getMapMeta(mode))]);
+    const [data, en] = await Promise.all([fetchJson<{ tasks: unknown }>(mode, "tasks"), fetchJson<Lang>(mode, "tasks_en")]);
+    return buildTasks(data.tasks as Record<string, unknown>, en, items, traders, maps.maps);
+  });
 }
 
 interface PricedItem {
@@ -93,11 +138,6 @@ export interface CraftInfo {
   requiredItems: { count: number; attributes: { type: string }[] | null; item: PricedItem }[];
 }
 
-/** Crafts with PVE/PVP prices. Prices move, so this refreshes every 30 minutes. */
-export function getCrafts(mode: GameMode) {
-  return cached(`crafts2-${mode}`, 30 * 60_000, async () => (await gql<{ crafts: CraftInfo[] }>(CRAFTS, { gameMode: mode })).crafts);
-}
-
 export interface StationInfo {
   id: string;
   name: string;
@@ -114,7 +154,27 @@ export interface StationInfo {
 
 /** Hideout stations and what each level needs. Changes only with game patches. */
 export function getHideout(mode: GameMode) {
-  return cached(`hideout-${mode}`, 24 * 3600_000, async () => (await gql<{ hideoutStations: StationInfo[] }>(HIDEOUT, { gameMode: mode })).hideoutStations);
+  return cached<StationInfo[]>(`j-hideout-${mode}`, 24 * HOUR, async () => {
+    const [items, traders] = await Promise.all([must(getItems(mode)), must(getTraders(mode))]);
+    const [data, en] = await Promise.all([fetchJson(mode, "hideout"), fetchJson<Lang>(mode, "hideout_en")]);
+    return buildHideout(data, en, items, traders);
+  });
+}
+
+/** Crafts with current prices, rebuilt whenever the item prices refresh. */
+export async function getCrafts(mode: GameMode): Promise<{ value: CraftInfo[] | null; error: string | null }> {
+  const [items, stations, raw] = await Promise.all([
+    getItems(mode),
+    getHideout(mode),
+    cached<unknown>(`j-crafts-${mode}`, 24 * HOUR, () => fetchJson(mode, "crafts")),
+  ]);
+  const error = items.error ?? stations.error ?? raw.error;
+  if (!items.value || !raw.value) return { value: null, error };
+  return { value: buildCrafts(raw.value, items.value, stations.value ?? []), error };
+}
+
+export function getBarters(mode: GameMode) {
+  return cached<CompactBarter[]>(`j-barters-${mode}`, 6 * HOUR, async () => buildBarters(await fetchJson(mode, "barters"), await must(getTraders(mode))));
 }
 
 export interface AmmoInfo {
@@ -127,28 +187,18 @@ export interface AmmoInfo {
 }
 
 /** Every round in the game, for the "same caliber" list in the price check. */
-export function getAmmo(mode: GameMode) {
-  return cached(`ammo-${mode}`, 30 * 60_000, async () => (await gql<{ ammo: AmmoInfo[] }>(AMMO, { gameMode: mode })).ammo);
+export async function getAmmo(mode: GameMode): Promise<{ value: AmmoInfo[] | null; error: string | null }> {
+  const items = await getItems(mode);
+  return { value: items.value ? buildAmmo(items.value) : null, error: items.error };
 }
 
-/** id → name for items seen in flea messages. Names don't change, so they're kept forever. */
-let names: Record<string, string> | null = null;
+/** id → name for items seen in flea messages. */
 export async function getItemNames(ids: string[]): Promise<Record<string, string>> {
-  const file = join(dir(), "item-names.json");
-  if (!names) names = JSON.parse(await fs.readFile(file, "utf8").catch(() => "{}"));
-  const known = names!;
-  const missing = [...new Set(ids.filter((id) => id && !known[id]))];
-  if (missing.length) {
-    try {
-      const data = await gql<{ items: { id: string; name: string }[] }>(ITEM_NAMES, { ids: missing });
-      for (const it of data.items) if (it?.id) known[it.id] = it.name;
-      await fs.mkdir(dir(), { recursive: true });
-      await fs.writeFile(file, JSON.stringify(known));
-    } catch (err) {
-      console.warn("Item names:", err);
-    }
-  }
-  return known;
+  const out: Record<string, string> = {};
+  if (!ids.length) return out;
+  const items = (await getItems("pve")).value ?? (await getItems("regular")).value ?? {};
+  for (const id of ids) if (items[id]) out[id] = items[id].name;
+  return out;
 }
 
 /** Best price an item sells for (traders or flea, before flea fees). */
