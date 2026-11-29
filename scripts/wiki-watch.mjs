@@ -52,7 +52,7 @@ cont = {};
 do {
   const j = await api({ action: "query", list: "recentchanges", rcnamespace: 0, rcend: new Date(Date.now() - 14 * 86400_000).toISOString(), rcshow: "!bot", rctype: "edit|new", rcprop: "title|timestamp|comment|sizes", rclimit: 500, ...cont });
   for (const c of j.query?.recentchanges ?? []) {
-    if (!isQuest.has(norm(c.title))) continue;
+    if (!isQuest.has(norm(c.title)) || /^(quests|quest)$/i.test(c.title)) continue;
     const t = byName.get(norm(c.title));
     if (!t) {
       if (!missing.has(c.title)) missing.set(c.title, { kind: "missing", title: c.title, url: pageUrl(c.title), summary: "Quest page changed recently, but tarkov.dev doesn't list this quest" });
