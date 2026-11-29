@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://assets.tarkov.dev; connect-src 'none'">
+  <title>Tarkov PVE Overlay</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="panels">
+    <!-- Shown for a few seconds when the logs say a map has loaded -->
+    <section class="p banner" id="banner" hidden aria-live="polite"></section>
+
+    <!-- Tracked quests, top left: the steps of the quests you picked (F9), for the map you're on -->
+    <section class="p tracker" id="tracker" hidden aria-label="Tracked quests">
+      <div class="ph"><b>Tracked quests</b><span id="tr-map"></span></div>
+      <div class="pb" id="tr-body"></div>
+      <div class="foot"><span id="tr-note"></span><span><span class="key" id="hk-quests">F9</span> pick</span></div>
+    </section>
+
+    <!-- Quest picker (F9): search quests, track them, tick off steps -->
+    <section class="p qpick" id="qpick" hidden aria-label="Quest picker">
+      <div class="ph"><b>Quests</b><span><span class="key" id="hk-quests2">F9</span> · <span class="key">Esc</span> close</span></div>
+      <input class="search" id="qq" type="text" placeholder="Search quests, traders or maps…" autocomplete="off" spellcheck="false">
+      <div class="qp-cols">
+        <div class="qp-list" id="qp-list" role="listbox" aria-label="Quests"></div>
+        <div class="qp-detail" id="qp-detail"></div>
+      </div>
+      <div class="foot"><span id="qp-note"><span class="key">↑</span> <span class="key">↓</span> choose · <span class="key">Enter</span> track / untrack · click a step to tick it off</span><span id="qp-count"></span></div>
+    </section>
+
+    <!-- Between raids (F8, or by itself after a raid): quests, crafts, flea sales, last raid -->
+    <div id="between" hidden>
+      <div class="bw-cols">
+        <div class="bw-col">
+          <section class="p bw bw-quests" aria-label="Quests">
+            <div class="ph"><b>Quests</b><span id="bw-qcount"></span></div>
+            <div class="pb" id="bw-quests"></div>
+          </section>
+        </div>
+        <div class="bw-col">
+          <section class="p bw bw-crafts" aria-label="Best crafts">
+            <div class="ph"><b>Best crafts</b><span id="bw-cmode">profit / hour</span></div>
+            <div class="pb" id="bw-crafts"></div>
+            <div class="foot"><span id="bw-cnote">Before flea fees · all station levels</span><span></span></div>
+          </section>
+          <section class="p bw bw-last" id="bw-last-panel" aria-label="Last raid">
+            <div class="ph"><b>Last raid</b><span id="bw-lastmap"></span></div>
+            <div class="pb" id="bw-last"></div>
+          </section>
+        </div>
+        <div class="bw-col">
+          <section class="p bw bw-hideout" aria-label="Hideout">
+            <div class="ph"><b>Hideout</b><span id="bw-hcount">next upgrades</span></div>
+            <div class="pb" id="bw-hideout"></div>
+          </section>
+          <section class="p bw bw-sales" aria-label="Flea sales today">
+            <div class="ph"><b>Flea sales</b><span>today</span></div>
+            <div class="pb" id="bw-sales"></div>
+          </section>
+        </div>
+      </div>
+      <div class="bw-foot"><span id="bw-error"></span><span><span class="key" id="hk-between">F8</span> close</span></div>
+    </div>
+
+    <!-- Right column: status strip, then the mini map or full map (F6) -->
+    <div class="rightcol">
+    <section class="p strip" aria-label="Status">
+      <div class="ph"><b id="map">No raid</b><span class="num"><span id="mode">PVE</span><span id="clock"> · <b id="clock-left">--:--</b> <span id="clock-right" class="dimclock">--:--</span></span></span></div>
+      <div class="raidline" id="raidline" hidden></div>
+      <div class="foot"><span id="status">Looking for game logs…</span><span><span class="key" id="hk-map">F6</span> map · <span class="key" id="hk-toggle">F7</span> hide</span></div>
+    </section>
+
+    <section class="mini" id="mini" hidden aria-label="Mini map">
+      <div class="viewport" id="mini-view"></div>
+      <div class="cap"><span id="mini-left"></span><span id="mini-right"></span></div>
+      <div class="cap sub"><span id="mini-age"></span></div>
+      <div class="cap sub qcap" id="mini-quest"></div>
+    </section>
+
+    <section class="p fullmap" id="full" hidden aria-label="Map">
+      <div class="ph"><b id="full-title">Map</b><span id="full-age"></span></div>
+      <div class="viewport" id="full-view"></div>
+      <div class="foot qfoot" id="full-quest" hidden></div>
+      <div class="foot"><span>Press <span class="key" id="hk-map2">F6</span> to close</span><span id="full-ext"></span></div>
+    </section>
+    </div>
+
+    <!-- Price check, opened with F5 -->
+    <section class="p price" id="price" hidden aria-label="Price check">
+      <div class="ph"><b>Price check</b><span><span class="key" id="hk-price">F5</span> · <span class="key">Esc</span> close</span></div>
+      <input class="search" id="q" type="text" placeholder="Item name…" autocomplete="off" spellcheck="false">
+      <div id="result"></div>
+      <div id="alts"></div>
+      <div class="foot"><span id="source">PVE prices from tarkov.dev</span><span id="updated"></span></div>
+    </section>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>

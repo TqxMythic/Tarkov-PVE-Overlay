@@ -1,0 +1,229 @@
+// Settings window. Plain browser script; talks to the main process only via window.settingsApi.
+// Wrapped in a block so its names don't clash with the overlay's renderer script.
+{
+  const api = window.settingsApi;
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const statusEl = $("status");
+  let current: AppSettings;
+  let statusTimer: number | undefined;
+
+  const setStatus = (text: string, kind: "ok" | "err" | "" = "") => {
+    statusEl.textContent = text;
+    statusEl.className = kind;
+    window.clearTimeout(statusTimer);
+    if (kind === "ok") statusTimer = window.setTimeout(() => (statusEl.textContent = ""), 1800);
+  };
+
+  async function save(patch: unknown) {
+    const res = await api.save(patch);
+    current = res.settings;
+    if (res.errors.length) setStatus(res.errors.join(" "), "err");
+    else setStatus("Saved", "ok");
+    fill();
+  }
+
+  // Sliders save while dragging, lightly throttled.
+  const timers = new Map<string, number>();
+  function saveSoon(key: string, patch: unknown) {
+    window.clearTimeout(timers.get(key));
+    timers.set(key, window.setTimeout(() => void save(patch), 120));
+  }
+
+  // ---- Controls -----------------------------------------------------------------------------
+  type Range = { id: string; get: (s: AppSettings) => number; patch: (v: number) => unknown; show: (v: number) => string; toInput?: (v: number) => number; fromInput?: (v: number) => number };
+  const ranges: Range[] = [
+    { id: "panelOpacity", get: (s) => s.panelOpacity, toInput: (v) => Math.round(v * 100), fromInput: (v) => v / 100, patch: (v) => ({ panelOpacity: v }), show: (v) => `${Math.round(v * 100)}%` },
+    { id: "uiScale", get: (s) => s.uiScale, toInput: (v) => Math.round(v * 100), fromInput: (v) => v / 100, patch: (v) => ({ uiScale: v }), show: (v) => `${Math.round(v * 100)}%` },
+    { id: "miniSize", get: (s) => s.minimap.size, patch: (v) => ({ minimap: { size: v } }), show: (v) => `${v}` },
+    { id: "radius", get: (s) => s.minimap.radiusMeters, patch: (v) => ({ minimap: { radiusMeters: v } }), show: (v) => `${v} m` },
+    { id: "fullSize", get: (s) => s.minimap.fullSize, patch: (v) => ({ minimap: { fullSize: v } }), show: (v) => `${v}` },
+  ];
+  for (const r of ranges) {
+    const input = $<HTMLInputElement>(r.id);
+    input.addEventListener("input", () => {
+      const v = r.fromInput ? r.fromInput(Number(input.value)) : Number(input.value);
+      (input.nextElementSibling as HTMLOutputElement).value = r.show(v);
+      saveSoon(r.id, r.patch(v));
+    });
+  }
+
+  type Toggle = { id: string; get: (s: AppSettings) => boolean; patch: (v: boolean) => unknown };
+  const toggles: Toggle[] = [
+    { id: "showClock", get: (s) => s.show.clock, patch: (v) => ({ show: { clock: v } }) },
+    { id: "showBanner", get: (s) => s.show.banner, patch: (v) => ({ show: { banner: v } }) },
+    { id: "betweenAuto", get: (s) => s.show.betweenAuto, patch: (v) => ({ show: { betweenAuto: v } }) },
+    { id: "questMarkers", get: (s) => s.minimap.questMarkers, patch: (v) => ({ minimap: { questMarkers: v } }) },
+    { id: "holdToPeek", get: (s) => s.minimap.holdToPeek, patch: (v) => ({ minimap: { holdToPeek: v } }) },
+    { id: "showTracker", get: (s) => s.show.tracker, patch: (v) => ({ show: { tracker: v } }) },
+    { id: "onlyThisMap", get: (s) => s.tracker.onlyThisMap, patch: (v) => ({ tracker: { onlyThisMap: v } }) },
+    { id: "autoTrack", get: (s) => s.tracker.autoTrack, patch: (v) => ({ tracker: { autoTrack: v } }) },
+    { id: "startWithWindows", get: (s) => s.startWithWindows, patch: (v) => ({ startWithWindows: v }) },
+    { id: "recycle", get: (s) => s.screenshots.recycleAfterRead, patch: (v) => ({ screenshots: { recycleAfterRead: v } }) },
+  ];
+  for (const t of toggles) {
+    const input = $<HTMLInputElement>(t.id);
+    input.addEventListener("change", () => void save(t.patch(input.checked)));
+  }
+
+  type Seg = { id: string; get: (s: AppSettings) => string; patch: (v: string) => unknown };
+  const segs: Seg[] = [
+    { id: "shape", get: (s) => s.minimap.shape, patch: (v) => ({ minimap: { shape: v } }) },
+    { id: "startMode", get: (s) => s.minimap.startMode, patch: (v) => ({ minimap: { startMode: v } }) },
+    { id: "gameMode", get: (s) => s.gameMode, patch: (v) => ({ gameMode: v }) },
+  ];
+  for (const g of segs) {
+    $(g.id).addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-v]");
+      if (b?.dataset.v) void save(g.patch(b.dataset.v));
+    });
+  }
+
+  const displaySel = $<HTMLSelectElement>("display");
+  displaySel.addEventListener("change", () => void save({ display: Number(displaySel.value) }));
+
+  const texts: { id: string; get: (s: AppSettings) => string | null; patch: (v: string | null) => unknown }[] = [
+    { id: "eftLogsPath", get: (s) => s.eftLogsPath, patch: (v) => ({ eftLogsPath: v }) },
+    { id: "shotFolder", get: (s) => s.screenshots.folder, patch: (v) => ({ screenshots: { folder: v } }) },
+  ];
+  for (const t of texts) {
+    const input = $<HTMLInputElement>(t.id);
+    const commit = () => {
+      const v = input.value.trim() || null;
+      if (v !== t.get(current)) void save(t.patch(v));
+    };
+    input.addEventListener("change", commit);
+    input.addEventListener("keydown", (e) => e.key === "Enter" && commit());
+  }
+
+  document.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((b) =>
+    b.addEventListener("click", () => api.openFolder(b.dataset.open as "settings" | "screenshots" | "logs")),
+  );
+
+  $("reset").addEventListener("click", async () => {
+    const d = await api.defaults();
+    await save(d);
+    setStatus("Everything is back to the defaults.", "ok");
+  });
+
+  // ---- Hotkey recorder ----------------------------------------------------------------------
+  let recording: HTMLButtonElement | null = null;
+
+  function stopRecording() {
+    if (!recording) return;
+    recording.classList.remove("recording");
+    recording = null;
+    api.pauseHotkeys(false);
+    fill();
+  }
+
+  document.querySelectorAll<HTMLButtonElement>(".hotkey").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (recording === b) return stopRecording();
+      stopRecording();
+      recording = b;
+      b.classList.add("recording");
+      b.textContent = "Press a key…";
+      // Global hotkeys would swallow the key we're trying to record.
+      api.pauseHotkeys(true);
+    }),
+  );
+
+  window.addEventListener("blur", stopRecording);
+
+  document.addEventListener("keydown", (e) => {
+    if (!recording) return;
+    e.preventDefault();
+    if (e.key === "Escape") return stopRecording();
+    const accel = toAccelerator(e);
+    if (!accel) return; // only a modifier so far
+    const k = recording.dataset.k as string;
+    recording.classList.remove("recording");
+    recording = null;
+    void save({ hotkeys: { [k]: accel } }).then(() => api.pauseHotkeys(false));
+  });
+
+  const CODE_KEYS: Record<string, string> = {
+    Space: "Space", Tab: "Tab", Enter: "Enter", Backspace: "Backspace", Insert: "Insert", Delete: "Delete",
+    Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown",
+    ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+    Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\",
+    Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/",
+    NumpadAdd: "numadd", NumpadSubtract: "numsub", NumpadMultiply: "nummult", NumpadDivide: "numdiv", NumpadDecimal: "numdec",
+  };
+
+  /** KeyboardEvent → Electron accelerator ("Ctrl+Shift+K", "F6", "num5"). Null for a lone modifier. */
+  function toAccelerator(e: KeyboardEvent): string | null {
+    let key: string | null = null;
+    const c = e.code;
+    let m: RegExpMatchArray | null;
+    if ((m = c.match(/^Key([A-Z])$/))) key = m[1];
+    else if ((m = c.match(/^Digit(\d)$/))) key = m[1];
+    else if ((m = c.match(/^F(\d{1,2})$/))) key = `F${m[1]}`;
+    else if ((m = c.match(/^Numpad(\d)$/))) key = `num${m[1]}`;
+    else key = CODE_KEYS[c] ?? null;
+    if (!key) return null;
+    const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
+    return [...mods, key].join("+");
+  }
+
+  // ---- Fill controls from settings ----------------------------------------------------------
+  function fill() {
+    const s = current;
+    for (const r of ranges) {
+      const input = $<HTMLInputElement>(r.id);
+      const v = r.get(s);
+      if (document.activeElement !== input) input.value = String(r.toInput ? r.toInput(v) : v);
+      (input.nextElementSibling as HTMLOutputElement).value = r.show(v);
+    }
+    for (const t of toggles) $<HTMLInputElement>(t.id).checked = t.get(s);
+    for (const g of segs) {
+      const v = g.get(s);
+      $(g.id).querySelectorAll<HTMLButtonElement>("button[data-v]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === v)));
+    }
+    for (const t of texts) {
+      const input = $<HTMLInputElement>(t.id);
+      if (document.activeElement !== input) input.value = t.get(s) ?? "";
+    }
+    displaySel.value = String(s.display);
+    document.querySelectorAll<HTMLButtonElement>(".hotkey").forEach((b) => {
+      if (b !== recording) b.textContent = s.hotkeys[b.dataset.k as keyof AppSettings["hotkeys"]];
+    });
+  }
+
+  // ---- Hideout levels (kept per PVE/PVP profile, not in settings.json) -------------------------
+  const stationsEl = $("stations");
+  const escH = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  async function loadHideout() {
+    const h = await api.hideout();
+    $("hideoutHint").textContent =
+      `Set each station's level for your ${h.mode === "pve" ? "PVE" : "PVP"} profile. Best crafts then only show what you can run, and the between-raid panels list what to build next.`;
+    if (!h.stations.length) {
+      stationsEl.innerHTML = `<div class="hint">${h.error ? `Couldn't load stations from tarkov.dev: ${escH(h.error)}` : "No stations yet."}</div>`;
+      return;
+    }
+    stationsEl.innerHTML = h.stations
+      .map((st) => {
+        const opts = Array.from({ length: st.maxLevel + 1 }, (_, n) =>
+          `<option value="${n}"${n === st.level ? " selected" : ""}>${n === 0 ? "Not built" : `Level ${n}`}${n === st.maxLevel && n ? " (max)" : ""}</option>`,
+        ).join("");
+        return `<label class="row"><span>${escH(st.name)}</span><span class="ctl"><select data-station="${escH(st.id)}">${opts}</select></span></label>`;
+      })
+      .join("");
+  }
+  stationsEl.addEventListener("change", async (e) => {
+    const sel = (e.target as HTMLElement).closest<HTMLSelectElement>("select[data-station]");
+    if (!sel?.dataset.station) return;
+    await api.setHideoutLevel(sel.dataset.station, Number(sel.value));
+    setStatus("Saved", "ok");
+  });
+  void loadHideout();
+  void api.isPackaged().then((packaged) => {
+    if (!packaged) $("startNote").textContent = "Works in the .exe from npm run dist, not when running from source";
+  });
+
+  Promise.all([api.get(), api.displays()]).then(([s, displays]) => {
+    displaySel.innerHTML = displays.map((d) => `<option value="${d.index}">${d.label}</option>`).join("");
+    current = s;
+    fill();
+  });
+}

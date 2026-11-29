@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>Tarkov PVE Overlay · Settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header>
+    <h1>Overlay settings</h1>
+    <p class="lead">Changes show on the overlay right away and are saved automatically.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Look</h2>
+      <label class="row" for="panelOpacity"><span>Panel opacity</span>
+        <span class="ctl"><input type="range" id="panelOpacity" min="40" max="100" step="5"><output for="panelOpacity"></output></span></label>
+      <label class="row" for="uiScale"><span>Overlay size<small>Panels and text</small></span>
+        <span class="ctl"><input type="range" id="uiScale" min="70" max="150" step="5"><output for="uiScale"></output></span></label>
+      <label class="row" for="showClock"><span>Tarkov clock on the strip</span>
+        <span class="ctl"><input type="checkbox" id="showClock" class="switch"></span></label>
+      <label class="row" for="showBanner"><span>“Detected” banner when a map loads</span>
+        <span class="ctl"><input type="checkbox" id="showBanner" class="switch"></span></label>
+      <label class="row" for="betweenAuto"><span>Open between-raid panels after a raid<small>Quests, best crafts, flea sales, last raid</small></span>
+        <span class="ctl"><input type="checkbox" id="betweenAuto" class="switch"></span></label>
+    </section>
+
+    <section>
+      <h2>Quests</h2>
+      <label class="row" for="showTracker"><span>Tracked-quests panel<small>Top left: the steps of the quests you track</small></span>
+        <span class="ctl"><input type="checkbox" id="showTracker" class="switch"></span></label>
+      <label class="row" for="onlyThisMap"><span>Only this map's quests in raid<small>Hide tracked quests with nothing to do on the map you're on</small></span>
+        <span class="ctl"><input type="checkbox" id="onlyThisMap" class="switch"></span></label>
+      <label class="row" for="autoTrack"><span>Track new quests by themselves<small>When the game logs say you started one</small></span>
+        <span class="ctl"><input type="checkbox" id="autoTrack" class="switch"></span></label>
+    </section>
+
+    <section>
+      <h2>Hideout</h2>
+      <p class="hint" id="hideoutHint">Set each station's level once. Best crafts then only show what you can run, and the between-raid panels list what to build next.</p>
+      <div class="stations" id="stations"><div class="hint">Loading stations…</div></div>
+    </section>
+
+    <section>
+      <h2>Map</h2>
+      <div class="row"><span>Mini map shape</span>
+        <span class="ctl seg" id="shape" role="radiogroup" aria-label="Mini map shape">
+          <button type="button" data-v="circle" role="radio">Circle</button><button type="button" data-v="square" role="radio">Square</button>
+        </span></div>
+      <label class="row" for="miniSize"><span>Mini map size</span>
+        <span class="ctl"><input type="range" id="miniSize" min="120" max="320" step="10"><output for="miniSize"></output></span></label>
+      <label class="row" for="radius"><span>Mini map zoom<small>Distance from you to the edge</small></span>
+        <span class="ctl"><input type="range" id="radius" min="40" max="400" step="10"><output for="radius"></output></span></label>
+      <label class="row" for="fullSize"><span>Full map size</span>
+        <span class="ctl"><input type="range" id="fullSize" min="300" max="700" step="20"><output for="fullSize"></output></span></label>
+      <label class="row" for="questMarkers"><span>Tracked quest spots on the map<small>Where your tracked quests' steps happen, from tarkov.dev</small></span>
+        <span class="ctl"><input type="checkbox" id="questMarkers" class="switch"></span></label>
+      <label class="row" for="holdToPeek"><span>Hold the map key to peek at the full map<small>A tap still cycles the map; holding the key shows the full map until you let go (Windows)</small></span>
+        <span class="ctl"><input type="checkbox" id="holdToPeek" class="switch"></span></label>
+      <div class="row"><span>Map when the overlay starts</span>
+        <span class="ctl seg" id="startMode" role="radiogroup" aria-label="Map when the overlay starts">
+          <button type="button" data-v="off" role="radio">Off</button><button type="button" data-v="mini" role="radio">Mini map</button>
+        </span></div>
+    </section>
+
+    <section>
+      <h2>Hotkeys</h2>
+      <p class="hint">Click a key, then press the new one. Esc cancels. The game won't see these keys while the overlay runs, so pick ones you don't use in raid.</p>
+      <div class="row"><span>Price check</span><span class="ctl"><button type="button" class="hotkey" data-k="priceCheck"></button></span></div>
+      <div class="row"><span>Map (off → mini → full)</span><span class="ctl"><button type="button" class="hotkey" data-k="minimap"></button></span></div>
+      <div class="row"><span>Hide / show all panels</span><span class="ctl"><button type="button" class="hotkey" data-k="togglePanels"></button></span></div>
+      <div class="row"><span>Between-raid panels</span><span class="ctl"><button type="button" class="hotkey" data-k="between"></button></span></div>
+      <div class="row"><span>Quest picker</span><span class="ctl"><button type="button" class="hotkey" data-k="quests"></button></span></div>
+    </section>
+
+    <section>
+      <h2>Startup</h2>
+      <label class="row" for="startWithWindows"><span>Start with Windows<small id="startNote">Opens in the tray when you sign in</small></span>
+        <span class="ctl"><input type="checkbox" id="startWithWindows" class="switch"></span></label>
+    </section>
+
+    <section>
+      <h2>Game</h2>
+      <div class="row"><span>Prices<small>Used until the game logs say PVE or PVP</small></span>
+        <span class="ctl seg" id="gameMode" role="radiogroup" aria-label="Prices">
+          <button type="button" data-v="pve" role="radio">PVE</button><button type="button" data-v="regular" role="radio">PVP</button>
+        </span></div>
+      <label class="row" for="display"><span>Monitor</span><span class="ctl"><select id="display"></select></span></label>
+    </section>
+
+    <section>
+      <h2>Folders</h2>
+      <label class="stack" for="eftLogsPath"><span>Tarkov install or Logs folder</span>
+        <input type="text" id="eftLogsPath" placeholder="Found automatically" spellcheck="false"></label>
+      <label class="stack" for="shotFolder"><span>Screenshots folder</span>
+        <input type="text" id="shotFolder" placeholder="Documents\Escape From Tarkov\Screenshots" spellcheck="false"></label>
+      <label class="row" for="recycle"><span>Move position screenshots to the Recycle Bin<small>After the overlay reads them</small></span>
+        <span class="ctl"><input type="checkbox" id="recycle" class="switch"></span></label>
+      <div class="buttons">
+        <button type="button" data-open="screenshots">Open screenshots folder</button>
+        <button type="button" data-open="logs">Open logs folder</button>
+        <button type="button" data-open="settings">Show settings file</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span id="status" role="status" aria-live="polite"></span>
+    <button type="button" id="reset" class="quiet">Reset all to defaults</button>
+  </footer>
+  <script src="settings.js"></script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+/* Look carried over from mockups/pve-overlay-mockups.html:
+   near-black panels, bone text, khaki accent, condensed type, panels kept out of the centre
+   and away from the game's own HUD in the bottom-left. */
+:root {
+  --pa: .80;               /* panel opacity, set from settings */
+  --bone: #cfc9b4;
+  --ink: #e9e4d0;
+  --tan: #a8966a;
+  --mute: #8d897b;
+  --green: #7fb069;
+  --red: #d0503c;
+  --scale: 1;              /* uiScale setting */
+  --mini: 170;             /* mini map width, design px */
+  --full: 420;             /* full map width, design px */
+  --u: calc(100vw / 1600 * var(--scale)); /* 1 design px at 1600 wide, scales with the screen */
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%;
+  background: transparent;  /* the window itself is transparent */
+  overflow: hidden;
+  user-select: none;
+  font: 500 calc(var(--u) * 15)/1.3 "Barlow Condensed", "Bahnschrift SemiCondensed", Bahnschrift, "Arial Narrow", sans-serif;
+  font-stretch: semi-condensed;
+  color: var(--bone);
+}
+main[hidden], [hidden] { display: none !important; }
+
+.p { position: absolute; background: rgba(14, 15, 13, var(--pa)); border: 1px solid rgba(168, 160, 130, .32); }
+.ph { display: flex; justify-content: space-between; align-items: center; gap: calc(var(--u) * 8);
+      padding: calc(var(--u) * 6) calc(var(--u) * 10); border-bottom: 1px solid rgba(168, 160, 130, .22);
+      text-transform: uppercase; letter-spacing: .06em; font-size: calc(var(--u) * 13); color: var(--tan); }
+.ph b { color: var(--bone); font-weight: 600; }
+.pb { padding: calc(var(--u) * 8) calc(var(--u) * 10); }
+.row { display: flex; justify-content: space-between; gap: calc(var(--u) * 10); padding: calc(var(--u) * 3) 0; }
+.k { color: var(--mute); }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g { color: var(--green); } .r { color: var(--red); } .t { color: var(--tan); }
+.big { font-size: calc(var(--u) * 24); font-weight: 700; color: var(--ink); }
+.sub { color: var(--mute); font-size: calc(var(--u) * 13); }
+.tag { display: inline-block; border: 1px solid rgba(168, 160, 130, .4); padding: 0 calc(var(--u) * 5);
+       font-size: calc(var(--u) * 12); letter-spacing: .05em; text-transform: uppercase; color: var(--tan); }
+.key { display: inline-block; border: 1px solid rgba(168, 160, 130, .5); padding: 0 calc(var(--u) * 4);
+       font-size: calc(var(--u) * 12); color: var(--bone); }
+.foot { padding: calc(var(--u) * 5) calc(var(--u) * 10); border-top: 1px solid rgba(168, 160, 130, .22);
+        font-size: calc(var(--u) * 12); color: var(--mute); display: flex; justify-content: space-between; gap: calc(var(--u) * 8); }
+
+/* Right column, top right: strip, then the map */
+.rightcol { position: absolute; right: 1.5%; top: 2.5%; display: flex; flex-direction: column; align-items: flex-end;
+            gap: calc(var(--u) * 10); }
+.rightcol > .p { position: relative; }
+.strip { width: calc(var(--u) * 256); }
+.strip .foot { border-top: 0; }
+
+.dimclock { color: var(--mute); }
+.raidline { padding: calc(var(--u) * 5) calc(var(--u) * 10) 0; font-size: calc(var(--u) * 14); }
+.raidline .big { font-size: calc(var(--u) * 20); }
+
+/* "Detected" banner, top centre */
+.banner { left: 34%; top: 3%; width: 32%; text-align: center; padding: calc(var(--u) * 6);
+          font-size: calc(var(--u) * 14); letter-spacing: .08em; text-transform: uppercase; }
+
+/* Price check, top left */
+.price { left: 2%; top: 5%; width: 27%; max-height: 92vh; overflow-y: auto; }
+.search { display: block; width: calc(100% - var(--u) * 20); margin: calc(var(--u) * 8) calc(var(--u) * 10);
+          background: transparent; border: 1px solid rgba(168, 160, 130, .45); outline: none;
+          padding: calc(var(--u) * 6) calc(var(--u) * 8); color: var(--ink); font: inherit; font-size: calc(var(--u) * 17); }
+.search:focus { border-color: var(--tan); }
+.item { display: grid; grid-template-columns: calc(var(--u) * 64) 1fr; gap: calc(var(--u) * 10); align-items: center;
+        padding: calc(var(--u) * 8) calc(var(--u) * 10); background: rgba(168, 150, 106, .08);
+        border-block: 1px solid rgba(168, 160, 130, .18); }
+.slot { border: 1px solid rgba(168, 160, 130, .35); background: rgba(0, 0, 0, .35); aspect-ratio: 2 / 1;
+        display: grid; place-items: center; overflow: hidden; }
+.slot img { max-width: 100%; max-height: 100%; }
+.name { color: var(--ink); font-weight: 600; }
+.alt { width: 100%; padding: calc(var(--u) * 5) calc(var(--u) * 10); display: flex; justify-content: space-between;
+       border: 0; border-bottom: 1px solid rgba(168, 160, 130, .12); background: none; color: #b5b09f;
+       font: inherit; text-align: left; cursor: pointer; }
+.alt:hover, .alt:focus-visible { background: rgba(168, 150, 106, .1); color: var(--ink); outline: none; }
+.msg { padding: calc(var(--u) * 10); color: var(--mute); }
+
+/* Map. Art is tarkov.dev's SVG, placed the way tarkov.dev places it. */
+.viewport { position: relative; overflow: hidden; background: rgba(14, 15, 13, var(--pa)); }
+.maplayer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.maplayer svg { display: block; width: 100%; height: 100%; }
+.maplayer .hidden-layer { display: none; }
+.maplayer svg { filter: saturate(.6) brightness(.9); }
+.exfil { position: absolute; width: calc(var(--u) * 9); height: calc(var(--u) * 9); margin: calc(var(--u) * -4.5) 0 0 calc(var(--u) * -4.5);
+         border-radius: 50%; background: var(--green); box-shadow: 0 0 0 1px #0c0d0c; }
+.exfil.near { box-shadow: 0 0 0 2px var(--ink); }
+.exfil span { position: absolute; left: 130%; top: 50%; transform: translateY(-50%); white-space: nowrap; color: var(--green);
+              font-size: calc(var(--u) * 12); text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.me { position: absolute; width: calc(var(--u) * 30); height: calc(var(--u) * 30); margin: calc(var(--u) * -15) 0 0 calc(var(--u) * -15); }
+.me svg { width: 100%; height: 100%; overflow: visible; }
+.nomap { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 12%;
+         color: var(--mute); font-size: calc(var(--u) * 13); }
+
+.mini { width: calc(var(--u) * var(--mini)); color: var(--bone); font-size: calc(var(--u) * 14); }
+.mini .viewport { width: 100%; aspect-ratio: 1; border: 1px solid rgba(168, 160, 130, .45); border-radius: 50%; }
+.mini.square .viewport { border-radius: 0; }
+.mini .cap { display: flex; justify-content: space-between; gap: calc(var(--u) * 6); padding: calc(var(--u) * 3) calc(var(--u) * 4) 0;
+             text-shadow: 0 0 3px #000, 0 0 6px #000; }
+.mini .cap.sub { font-size: calc(var(--u) * 12); color: var(--mute); }
+.mini .exfil span { display: none; }
+
+.fullmap { width: calc(var(--u) * var(--full)); }
+.fullmap .viewport { width: 100%; }
+
+/* Between-raid panels (layout from the mockup): three columns across the top of the screen */
+#between { position: absolute; left: 3%; right: 3%; top: 13%; }
+.bw-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5%; align-items: start; }
+.bw-col { display: flex; flex-direction: column; gap: calc(var(--u) * 12); max-height: 76vh; overflow: hidden; }
+.bw { position: relative; }
+.bw .pb { max-height: 52vh; overflow: hidden; }
+.bw-col .bw + .bw .pb, .bw-col .bw:has(+ .bw) .pb { max-height: 34vh; }
+.chk { display: flex; gap: calc(var(--u) * 8); padding: calc(var(--u) * 4) 0; align-items: baseline; }
+.chk i { flex: none; width: calc(var(--u) * 10); height: calc(var(--u) * 10); border: 1px solid var(--tan);
+         transform: translateY(calc(var(--u) * 1)); }
+.bw .sub { margin-left: calc(var(--u) * 4); }
+.bw .total { border-top: 1px solid rgba(168, 160, 130, .22); margin-top: calc(var(--u) * 6); padding-top: calc(var(--u) * 6); }
+.bw .empty { color: var(--mute); padding: calc(var(--u) * 4) 0; }
+.bw-foot { position: absolute; left: 0; right: 0; top: calc(var(--u) * -26); display: flex; justify-content: space-between;
+           font-size: calc(var(--u) * 12); color: var(--mute); text-shadow: 0 0 3px #000, 0 0 6px #000; }
+#between:not([hidden]) ~ .rightcol { display: none; }
+
+/* Tracked quests, top left (the price check and quest picker take this spot when open) */
+.tracker { left: 2%; top: 5%; width: min(24%, calc(var(--u) * 380)); }
+.tracker .pb { max-height: 62vh; overflow: hidden; }
+.tq + .tq { margin-top: calc(var(--u) * 8); padding-top: calc(var(--u) * 6); border-top: 1px solid rgba(168, 160, 130, .14); }
+.tq-name { color: var(--ink); font-weight: 600; display: flex; justify-content: space-between; gap: calc(var(--u) * 8); }
+.tq-name .sub { font-weight: 500; white-space: nowrap; }
+.step { display: flex; gap: calc(var(--u) * 7); align-items: baseline; padding: calc(var(--u) * 2) 0; font-size: calc(var(--u) * 14); }
+.step i { flex: none; width: calc(var(--u) * 9); height: calc(var(--u) * 9); border: 1px solid var(--tan); transform: translateY(calc(var(--u) * 1)); }
+.step.done { color: var(--mute); text-decoration: line-through; }
+.step.done i { background: var(--tan); }
+.step.away { color: var(--mute); }
+.step .tag { margin-left: calc(var(--u) * 4); font-size: calc(var(--u) * 11); padding: 0 calc(var(--u) * 3); }
+.keys { font-size: calc(var(--u) * 13); color: var(--tan); padding-left: calc(var(--u) * 16); }
+.tq .more { font-size: calc(var(--u) * 12); color: var(--mute); padding-left: calc(var(--u) * 16); }
+
+/* Quest picker (F9) */
+.qpick { left: 2%; top: 5%; width: min(56%, calc(var(--u) * 880)); }
+.qp-cols { display: grid; grid-template-columns: 42% 1fr; border-top: 1px solid rgba(168, 160, 130, .22); height: 62vh; }
+.qp-list { overflow-y: auto; border-right: 1px solid rgba(168, 160, 130, .22); }
+.qp-detail { overflow-y: auto; padding: calc(var(--u) * 8) calc(var(--u) * 12); }
+.qi { display: grid; grid-template-columns: calc(var(--u) * 20) 1fr auto; gap: calc(var(--u) * 6); align-items: baseline; width: 100%;
+      padding: calc(var(--u) * 5) calc(var(--u) * 10); border: 0; border-bottom: 1px solid rgba(168, 160, 130, .1);
+      background: none; color: #b5b09f; font: inherit; text-align: left; cursor: pointer; }
+.qi:hover { background: rgba(168, 150, 106, .07); }
+.qi.sel { background: rgba(168, 150, 106, .16); color: var(--ink); }
+.qi .star { color: var(--mute); }
+.qi.on .star { color: var(--tan); }
+.qi .sub { display: block; }
+.qi .tag { white-space: nowrap; }
+.qp-detail h3 { margin: 0 0 calc(var(--u) * 2); font-size: calc(var(--u) * 20); color: var(--ink); font-weight: 700; }
+.qp-detail .step { cursor: pointer; font-size: calc(var(--u) * 15); padding: calc(var(--u) * 4) 0; }
+.qp-detail .step:hover { color: var(--ink); }
+.qp-detail .keys { padding-left: calc(var(--u) * 16); margin-bottom: calc(var(--u) * 2); }
+.qp-actions { display: flex; gap: calc(var(--u) * 10); align-items: center; margin: calc(var(--u) * 8) 0; }
+.btn { border: 1px solid var(--tan); background: rgba(168, 150, 106, .12); color: var(--ink); font: inherit; font-weight: 600;
+       padding: calc(var(--u) * 3) calc(var(--u) * 12); cursor: pointer; text-transform: uppercase; letter-spacing: .05em; font-size: calc(var(--u) * 13); }
+.btn:hover { background: rgba(168, 150, 106, .25); }
+.btn.off { border-color: rgba(168, 160, 130, .4); background: none; color: var(--bone); }
+.qp-detail a { color: var(--tan); }
+.qpick ::-webkit-scrollbar { width: calc(var(--u) * 6); }
+.qpick ::-webkit-scrollbar-thumb { background: rgba(168, 160, 130, .35); }
+
+/* Between-raid quests panel: tracked quests with their steps first */
+.bw-quests .tq { font-size: calc(var(--u) * 14); }
+
+.hrow { padding: calc(var(--u) * 3) 0; }
+.hrow .row { padding: 0; }
+.hrow .items { color: #b5b09f; font-size: calc(var(--u) * 13); }
+
+/* Tracked quest spots on the map: small khaki diamonds */
+.qspot { position: absolute; width: 0; height: 0; }
+.qspot::before { content: ""; position: absolute; width: calc(var(--u) * 9); height: calc(var(--u) * 9);
+                 left: calc(var(--u) * -4.5); top: calc(var(--u) * -4.5); background: var(--tan); transform: rotate(45deg);
+                 box-shadow: 0 0 0 1px #0c0d0c; }
+.qspot.near::before { background: var(--ink); box-shadow: 0 0 0 1px #0c0d0c, 0 0 0 3px var(--tan); }
+.qspot span { position: absolute; left: calc(var(--u) * 9); top: 0; transform: translateY(-50%); white-space: nowrap;
+              color: var(--tan); font-size: calc(var(--u) * 12); text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.qfoot { display: block; border-top: 0; padding-top: 0; color: var(--bone); }
+.mini .qcap { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 0; }
+.mini .qcap:empty { display: none; }
+
+/* Price check: ammo stats and barters */
+.price .sect { border-top: 1px solid rgba(168, 160, 130, .22); }
+.astats { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 6); margin: calc(var(--u) * 4) 0 calc(var(--u) * 6); }
+.astats div { display: flex; flex-direction: column; }
+.astats .k { font-size: calc(var(--u) * 12); }
+.astats b { color: var(--ink); font-size: calc(var(--u) * 20); font-weight: 700; }
+.classes { display: flex; gap: calc(var(--u) * 3); }
+.classes i { font-style: normal; width: calc(var(--u) * 18); text-align: center; font-size: calc(var(--u) * 12);
+             border: 1px solid rgba(168, 160, 130, .35); color: var(--mute); }
+.classes i.ok { background: rgba(127, 176, 105, .25); border-color: var(--green); color: var(--ink); }
+.classes i.meh { border-color: var(--tan); color: var(--tan); }
+.arow { display: grid; grid-template-columns: 1fr calc(var(--u) * 36) calc(var(--u) * 40) calc(var(--u) * 70); gap: calc(var(--u) * 6);
+        padding: calc(var(--u) * 2) 0; font-size: calc(var(--u) * 14); }
+.arow span:not(:first-child) { text-align: right; }
+.arow.head { color: var(--mute); font-size: calc(var(--u) * 12); text-transform: uppercase; letter-spacing: .05em; margin-top: calc(var(--u) * 4); }
+.arow.self { color: var(--ink); font-weight: 600; background: rgba(168, 150, 106, .12); }
+.barter { padding: calc(var(--u) * 3) 0; }
+.barter .row { padding: 0; }
+.barter .items { color: #b5b09f; font-size: calc(var(--u) * 13); }

@@ -1,0 +1,49 @@
+// Checks the log parser against sample lines in the format Tarkov writes. Run with: npm test
+const { RaidParser, parseTimestamp } = require('../dist/main/logWatcher.js');
+const assert = require('assert');
+const p = new RaidParser();
+const L = (t, m) => `2026-11-28 14:${t} -06:00|0.16.0.1.40000|Info|application|${m}`;
+p.line(L('00:00.000', 'Session mode: Pve'));
+assert.equal(p.state.sessionMode, 'pve');
+p.line(L('01:00.000', 'scene preset path:maps/city_preset.bundle rcid:city.ScenesPreset.asset'));
+assert.equal(p.state.phase, 'loading'); assert.equal(p.state.mapName, 'Streets');
+p.line(L('01:41.000', 'LocationLoaded:12.31 real:41.27'));
+assert.equal(p.state.phase, 'matching'); assert.equal(p.state.loadSeconds, 41.3);
+p.line(L('02:50.000', 'MatchingCompleted:5,00 real:72,4'));
+assert.equal(p.state.queueSeconds, 72.4);
+p.line(L('02:51.000', "TRACE-NetworkGameCreate profileStatus: 'Profileid: abc, Status: Busy, RaidMode: Online, Ip: 1.2.3.4, Port: 17000, Location: bigmap, Sid: x, GameMode: deathmatch, shortId: AB12CD'"));
+assert.equal(p.state.mapName, 'Customs'); assert.equal(p.state.raidId, 'AB12CD');
+p.line(L('03:00.000', 'GameStarting'));  assert.equal(p.state.phase, 'starting');
+p.line(L('03:10.000', 'GameStarted'));   assert.equal(p.state.phase, 'in-raid');
+assert.equal(p.state.startedAt, Date.parse('2026-11-28T14:03:10.000-06:00'));
+p.line('2026-11-28 14:40:10.000 -06:00|0.16.0.1.40000|Info|push-notifications|Got notification | UserMatchOver');
+assert.equal(p.state.phase, 'ended'); assert.equal(p.state.endedAt - p.state.startedAt, 37*60*1000);
+p.line(L('41:00.000', 'scene preset path:maps/factory_day_preset.bundle'));
+p.line(L('41:20.000', 'Network game matching aborted'));
+assert.equal(p.state.phase, 'idle'); assert.equal(p.state.mapName, null);
+p.line(L('42:00.000', 'Session mode: Regular')); assert.equal(p.state.sessionMode, 'regular');
+assert.equal(parseTimestamp('garbage'), null);
+assert.equal(p.line('not a log line'), false);
+console.log('parser: all assertions passed');
+
+// ---- Quest and flea events from notifications logs (JSON payload follows the log line)
+{
+  const q = new RaidParser();
+  const N = (t) => `2026-11-28 15:${t} -06:00|0.16.0.1.40000|Info|push-notifications|Got notification | ChatMessageReceived`;
+  q.line('2026-11-28 14:00:00.000 -06:00|0.16.0.1.40000|Info|application|Session mode: Pve');
+  for (const l of [N('00:00.000'), '{', '  "type": "new_message",', '  "eventId": "ev1",', '  "message": { "type": 10, "templateId": "5936d90786f7742b1420ba5b description", "text": "" }', '}']) q.line(l);
+  for (const l of [N('01:00.000'), '{', '"eventId": "ev2",', '"message": { "type": 4, "templateId": "5bdabfb886f7743e152e867e 0",', '"systemData": { "buyerNickname": "x", "soldItem": "57347ca924597744596b4e71", "itemCount": 1 },', '"items": { "data": [ { "_tpl": "5449016a4bdc2d6f028b456f", "upd": { "StackObjectsCount": 500000 } }, { "_tpl": "5449016a4bdc2d6f028b456f", "upd": { "StackObjectsCount": 12000 } } ] } }', '}']) q.line(l);
+  for (const l of [N('02:00.000'), '{', '"eventId": "ev3",', '"message": { "type": 12, "templateId": "5936d90786f7742b1420ba5b successMessageText" }', '}']) q.line(l);
+  // a player chat message is ignored; a truncated payload doesn't swallow the next entry
+  for (const l of [N('03:00.000'), '{', '"message": { "type": 1, "text": "hi" }', '}']) q.line(l);
+  q.line(N('04:00.000'));
+  q.line('2026-11-28 15:04:01.000 -06:00|0.16.0.1.40000|Info|application|GameStarted');
+  assert.equal(q.state.phase, 'in-raid');
+  assert.deepEqual(q.events.map((e) => [e.kind, e.mode]), [['quest', 'pve'], ['flea-sold', 'pve'], ['quest', 'pve']]);
+  assert.equal(q.events[0].status, 'started');
+  assert.equal(q.events[0].taskId, '5936d90786f7742b1420ba5b');
+  assert.equal(q.events[1].roubles, 512000);
+  assert.equal(q.events[1].itemId, '57347ca924597744596b4e71');
+  assert.equal(q.events[2].status, 'finished');
+  console.log('notification events: all assertions passed');
+}

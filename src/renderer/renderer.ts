@@ -1,0 +1,869 @@
+// Renderer: draws the panels. Plain browser script; talks to the main process only via window.overlay.
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const panels = $("panels");
+const pricePanel = $("price");
+const input = $<HTMLInputElement>("q");
+const resultEl = $("result");
+const altsEl = $("alts");
+const updatedEl = $("updated");
+const sourceEl = $("source");
+
+const rub = (n: number | null | undefined) => (n == null ? "—" : `₽ ${Math.round(n).toLocaleString("en-US")}`);
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+}
+
+// ---- Tarkov clock -------------------------------------------------------------------------
+// In-game time runs 7x real time, offset to Moscow (UTC+3). The two values are the two
+// times you can pick when choosing a raid. Same formula tarkov.dev uses.
+function tarkovTime(left: boolean): string {
+  const hour = 3600_000;
+  const t = (3 * hour + Date.now() * 7) % (24 * hour);
+  const d = new Date(left ? t : t + 12 * hour);
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+function tickClock() {
+  $("clock-left").textContent = tarkovTime(true);
+  $("clock-right").textContent = tarkovTime(false);
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+// ---- Price check --------------------------------------------------------------------------
+let lastResult: PriceSearchResult | null = null;
+let searchSeq = 0;
+let debounce: number | undefined;
+
+function renderItem(it: PriceItem): string {
+  const icon = it.iconLink ? `<img src="${esc(it.iconLink)}" alt="">` : `<span class="sub">${esc(it.shortName)}</span>`;
+  const place =
+    it.bestPlace === "flea"
+      ? `<span class="g">Flea${it.bestPlaceMargin ? ` (+${rub(it.bestPlaceMargin)})` : ""}</span>`
+      : it.bestPlace === "trader" && it.bestTrader
+        ? `<span class="g">${esc(it.bestTrader.name)}${it.bestPlaceMargin ? ` (+${rub(it.bestPlaceMargin)})` : ""}</span>`
+        : `<span class="k">Can't be sold</span>`;
+  const quests = it.questNames.length
+    ? `<span class="t" title="${esc(it.questNames.join(", "))}">${it.questNames.length} quest${it.questNames.length > 1 ? "s" : ""}: ${esc(it.questNames.slice(0, 2).join(", "))}${it.questNames.length > 2 ? "…" : ""}</span>`
+    : `<span class="k">Not needed</span>`;
+  return `
+    <div class="item">
+      <div class="slot">${icon}</div>
+      <div><div class="name">${esc(it.name)}</div><div class="sub">${it.width}x${it.height} · ${it.width * it.height} slot${it.width * it.height > 1 ? "s" : ""}</div></div>
+    </div>
+    <div class="pb">
+      <div class="row"><span class="k">PVE flea, 24h avg</span><span class="num big">${rub(it.fleaPrice)}</span></div>
+      <div class="row"><span class="k">Per slot</span><span class="num">${rub(it.perSlot)}</span></div>
+      <div class="row"><span class="k">Best trader</span><span class="num">${it.bestTrader ? `${esc(it.bestTrader.name)} · ${rub(it.bestTrader.price)}` : "—"}</span></div>
+      <div class="row"><span class="k">Best place to sell</span>${place}</div>
+      <div class="row"><span class="tag">Quests</span>${quests}</div>
+    </div>${it.ammo ? ammoBlock(it.ammo, it.id) : ""}${barterBlock(it)}`;
+}
+
+function ammoBlock(a: AmmoStats, selfId: string): string {
+  const dmg = a.totalDamage !== a.damage ? `${a.totalDamage} <span class="sub">(${a.totalDamage / a.damage}×${a.damage})</span>` : String(a.damage);
+  const classes = [1, 2, 3, 4, 5, 6]
+    .map((c) => `<i class="${c <= a.goodVsClass ? "ok" : c === a.goodVsClass + 1 ? "meh" : ""}">${c}</i>`)
+    .join("");
+  const same = a.sameCaliber
+    .map(
+      (r) => `<div class="arow${r.id === selfId ? " self" : ""}"><span>${esc(r.name)}</span><span class="num">${r.pen}</span><span class="num">${r.damage}</span><span class="num">${r.price ? rub(r.price) : "—"}</span></div>`,
+    )
+    .join("");
+  return `<div class="pb sect">
+      <div class="row"><span class="tag">Ammo</span><span class="sub">${esc(a.caliber)}${a.tracer ? " · tracer" : ""}${a.speed ? ` · ${a.speed} m/s` : ""}</span></div>
+      <div class="astats">
+        <div><span class="k">Pen</span><b class="num">${a.pen}</b></div>
+        <div><span class="k">Damage</span><b class="num">${dmg}</b></div>
+        <div><span class="k">Armor dmg</span><b class="num">${a.armorDamage}%</b></div>
+        <div><span class="k">Frag</span><b class="num">${a.frag}%</b></div>
+      </div>
+      <div class="row"><span class="k">Armor class it handles</span><span class="classes" title="Rough guide: pen of 10 × class or more">${classes}</span></div>
+      ${same ? `<div class="arow head"><span>Same caliber</span><span>Pen</span><span>Dmg</span><span>Price</span></div>${same}` : ""}
+    </div>`;
+}
+
+function barterBlock(it: PriceItem): string {
+  if (!it.barters.length) return "";
+  const line = (b: BarterOffer) => {
+    const gain = b.value != null && b.cost != null ? b.value - b.cost : null;
+    const verdict =
+      gain == null ? "" : b.kind === "get"
+        ? gain > 0 ? `<span class="g">saves ${rub(gain)}</span>` : `<span class="k">flea is cheaper</span>`
+        : gain > 0 ? `<span class="g">+${rub(gain)}</span>` : `<span class="k">${rub(gain)}</span>`;
+    const what = b.kind === "get" ? `${esc(b.give)} <span class="k">→</span> ${esc(b.get)}` : `${esc(b.give)} <span class="k">→</span> ${esc(b.get)}`;
+    return `<div class="barter"><div class="row"><span>${esc(b.trader)} <span class="t">LL${b.level}</span>${b.unlock ? ` <span class="sub">· after ${esc(b.unlock)}</span>` : ""}</span>${verdict}</div>
+      <div class="items">${what}</div></div>`;
+  };
+  const gets = it.barters.filter((b) => b.kind === "get");
+  const uses = it.barters.filter((b) => b.kind === "use");
+  return `<div class="pb sect">
+      ${gets.length ? `<div class="row"><span class="tag">Barter for it</span></div>${gets.map(line).join("")}` : ""}
+      ${uses.length ? `<div class="row"${gets.length ? ' style="margin-top:calc(var(--u)*6)"' : ""}><span class="tag">Trade it in</span></div>${uses.map(line).join("")}` : ""}
+    </div>`;
+}
+
+function showResult(res: PriceSearchResult, selected = 0) {
+  lastResult = res;
+  if (!res.items.length) {
+    resultEl.innerHTML = res.error
+      ? `<div class="msg">Couldn't reach tarkov.dev: ${esc(res.error)}</div>`
+      : res.query.length >= 2 ? `<div class="msg">No items match “${esc(res.query)}”.</div>` : "";
+    altsEl.innerHTML = "";
+    updatedEl.textContent = "";
+    return;
+  }
+  const top = res.items[selected];
+  resultEl.innerHTML = renderItem(top);
+  altsEl.innerHTML = res.items
+    .map((it, i) => (i === selected ? "" : `<button class="alt" data-i="${i}"><span>${esc(it.name)}</span><span class="num">${rub(it.fleaPrice)}</span></button>`))
+    .join("");
+  sourceEl.textContent = res.error ? "Offline · showing cached prices" : "PVE prices from tarkov.dev";
+  updatedEl.textContent = top.updated ? `updated ${ago(top.updated)}` : "";
+}
+
+function ago(iso: string): string {
+  const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  return mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+}
+
+altsEl.addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".alt");
+  if (b && lastResult) showResult(lastResult, Number(b.dataset.i));
+});
+
+input.addEventListener("input", () => {
+  window.clearTimeout(debounce);
+  debounce = window.setTimeout(async () => {
+    const seq = ++searchSeq;
+    const res = await window.overlay.searchPrices(input.value);
+    if (seq === searchSeq) showResult(res); // ignore answers to older keystrokes
+  }, 250);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!pricePanel.hidden) window.overlay.closePriceCheck();
+  if (!$("qpick").hidden) window.overlay.closeQuestPicker();
+});
+
+window.overlay.onPriceCheck((open) => {
+  pricePanel.hidden = !open;
+  renderTracker();
+  if (open) {
+    input.focus();
+    input.select();
+  }
+});
+
+window.overlay.onTogglePanels((visible) => {
+  panels.hidden = !visible;
+});
+
+// ---- Raid state from the game logs ---------------------------------------------------------
+let raid: RaidState | null = null;
+let bannerTimer: number | undefined;
+
+const mmss = (sec: number) => {
+  sec = Math.max(0, sec);
+  return `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+};
+
+function renderRaid() {
+  const mapEl = $("map");
+  const line = $("raidline");
+  const status = $("status");
+  if (!raid) return;
+
+  if (raid.sessionMode !== "unknown") $("mode").textContent = raid.sessionMode === "pve" ? "PVE" : "PVP";
+
+  if (!raid.logsFound) {
+    mapEl.textContent = "No raid";
+    line.hidden = true;
+    status.textContent = "Game logs not found · see README";
+    return;
+  }
+
+  const active = raid.phase !== "idle" && raid.phase !== "ended";
+  mapEl.textContent = active && raid.mapName ? raid.mapName : "No raid";
+  status.textContent = (
+    {
+      idle: "In menus",
+      loading: "Loading map…",
+      matching: "Matching…",
+      starting: "Raid starting",
+      "in-raid": "In raid",
+      ended: "Raid over",
+    } as const
+  )[raid.phase];
+
+  if (raid.phase === "in-raid" && raid.startedAt) {
+    line.hidden = false;
+    line.innerHTML = `<div class="row"><span class="k">Time in raid</span><span class="num big">${mmss(Math.max(0, (Date.now() - raid.startedAt) / 1000))}</span></div>`;
+  } else if (raid.phase === "ended" && raid.mapName) {
+    const dur = raid.startedAt && raid.endedAt ? mmss((raid.endedAt - raid.startedAt) / 1000) : "—";
+    line.hidden = false;
+    line.innerHTML = `<div class="row"><span class="k">Last raid</span><span>${esc(raid.mapName)}</span></div>
+      <div class="row"><span class="k">Queue · load · raid</span><span class="num">${raid.queueSeconds != null ? mmss(raid.queueSeconds) : "—"} · ${raid.loadSeconds != null ? mmss(raid.loadSeconds) : "—"} · ${dur}</span></div>`;
+  } else {
+    line.hidden = true;
+  }
+}
+
+function showBanner(s: RaidState) {
+  const banner = $("banner");
+  const mode = s.sessionMode === "pve" ? "PVE" : s.sessionMode === "regular" ? "PVP" : "";
+  const load = s.loadSeconds != null ? ` · map loaded in <span class="num">${Math.round(s.loadSeconds)} s</span>` : "";
+  banner.innerHTML = `<span class="t">Detected</span> · ${esc(s.mapName ?? "Unknown map")}${mode ? ` · ${mode}` : ""}${load}`;
+  banner.hidden = false;
+  window.clearTimeout(bannerTimer);
+  bannerTimer = window.setTimeout(() => (banner.hidden = true), 8000);
+}
+
+function onRaid(next: RaidState, initial = false) {
+  const prev = raid;
+  raid = next;
+  // Banner when a map finishes loading (or the real map name arrives), not on startup catch-up.
+  const loadedNow = next.phase === "matching" && next.mapName && (prev?.phase !== "matching" || prev?.mapName !== next.mapName);
+  if (!initial && loadedNow && currentSettings?.show.banner !== false) showBanner(next);
+  renderRaid();
+  renderMap();
+  renderTracker();
+}
+
+window.overlay.getRaidState().then((s) => s && onRaid(s, true));
+window.overlay.onRaidState((s) => onRaid(s, raid === null));
+setInterval(() => raid?.phase === "in-raid" && renderRaid(), 1000);
+
+// ---- Map (F6): mini map / full map from screenshot positions ----------------------------------
+let fix: PlayerFix | null = null;
+let mapMode: MinimapMode = "off";
+let assets: MapAssets | null = null;
+let assetsKey: string | null = null;
+let assetsLoading: string | null = null;
+let currentSettings: Settings | null = null;
+/** One SVG element per container, rebuilt only when the map changes. */
+const svgFor = new Map<HTMLElement, { key: string; layer: HTMLDivElement }>();
+
+type Cfg = MapAssets["config"];
+
+/** Game (x, z) → map units. Mirrors tarkov.dev's Leaflet CRS: rotate, then [a, b, c, d] transform. */
+function project(cfg: Cfg, x: number, z: number): [number, number] {
+  const r = (cfg.coordinateRotation * Math.PI) / 180;
+  const rx = x * Math.cos(r) - z * Math.sin(r);
+  const ry = x * Math.sin(r) + z * Math.cos(r);
+  const [a, b, c, d] = cfg.transform;
+  return [a * rx + b, -c * ry + d];
+}
+
+/** The rectangle (in map units) the SVG is stretched over, like Leaflet's svgOverlay. */
+function mapBox(cfg: Cfg) {
+  const [[x1, z1], [x2, z2]] = cfg.bounds;
+  const nw = project(cfg, Math.min(x1, x2), Math.max(z1, z2));
+  const se = project(cfg, Math.max(x1, x2), Math.min(z1, z2));
+  return { minX: Math.min(nw[0], se[0]), minY: Math.min(nw[1], se[1]), w: Math.abs(se[0] - nw[0]), h: Math.abs(se[1] - nw[1]) };
+}
+
+/** Arrow rotation in CSS degrees, same correction tarkov.dev applies for 90°/270° maps. */
+function arrowDeg(cfg: Cfg, yaw: number): number {
+  let add = cfg.coordinateRotation;
+  if (add === 90 || add === 270) add += 180;
+  return yaw + add;
+}
+
+/** Parses tarkov.dev's SVG, strips anything active, and shows only the ground layer. */
+function buildSvg(markup: string, baseLayer: string): SVGSVGElement | null {
+  const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+  const root = doc.documentElement;
+  if (root.nodeName !== "svg") return null;
+  root.querySelectorAll("script, foreignObject, iframe").forEach((n) => n.remove());
+  root.querySelectorAll("*").forEach((el) => {
+    for (const a of [...el.attributes]) if (a.name.toLowerCase().startsWith("on")) el.removeAttribute(a.name);
+  });
+  for (const g of [...root.children]) {
+    if (g.nodeName !== "g" || !g.id) continue;
+    if (g.id !== baseLayer && g.getAttribute("data-keep-with-group") !== baseLayer) g.classList.add("hidden-layer");
+  }
+  root.setAttribute("width", "100%");
+  root.setAttribute("height", "100%");
+  return document.importNode(root, true) as unknown as SVGSVGElement;
+}
+
+const ME_SVG = `<svg viewBox="-15 -15 30 30" aria-hidden="true"><path d="M0 0L-12 -24A27 27 0 0 1 12 -24Z" fill="rgba(207,201,180,.30)"/><circle r="5" fill="#e9e4d0" stroke="#0c0d0c" stroke-width="1.6"/></svg>`;
+
+function nearestExtract(a: MapAssets, f: PlayerFix) {
+  let best: { name: string; dist: number } | null = null;
+  for (const e of a.extracts) {
+    if (e.faction === "scav") continue;
+    const dist = Math.hypot(e.x - f.x, e.z - f.z);
+    if (!best || dist < best.dist) best = { name: e.name, dist };
+  }
+  return best;
+}
+
+type Spot = { x: number; z: number; quest: string; step: string };
+
+/** Open steps of tracked quests that happen at a known spot on this map. */
+function questSpots(key: string): Spot[] {
+  if (currentSettings?.minimap.questMarkers === false || !questsData) return [];
+  const out: Spot[] = [];
+  for (const q of questsData.quests) {
+    if (!q.tracked) continue;
+    for (const st of q.steps) {
+      if (st.done) continue;
+      for (const s of st.spots) if (s.mapKey === key) out.push({ x: s.x, z: s.z, quest: q.name, step: st.text });
+    }
+  }
+  return out;
+}
+
+function nearestSpot(spots: Spot[], f: PlayerFix) {
+  let best: (Spot & { dist: number }) | null = null;
+  for (const s of spots) {
+    const dist = Math.hypot(s.x - f.x, s.z - f.z);
+    if (!best || dist < best.dist) best = { ...s, dist };
+  }
+  return best;
+}
+
+function placeSpots(layer: HTMLElement, cfg: Cfg, box: ReturnType<typeof mapBox>, k: number, spots: Spot[], labels: boolean, nearest: Spot | null) {
+  for (const s of spots) {
+    const [sx, sy] = project(cfg, s.x, s.z);
+    const m = document.createElement("div");
+    m.className = "qspot" + (nearest && s.x === nearest.x && s.z === nearest.z ? " near" : "");
+    m.style.left = `${(sx - box.minX) * k}px`;
+    m.style.top = `${(sy - box.minY) * k}px`;
+    m.title = `${s.quest}: ${s.step}`;
+    if (labels) m.innerHTML = `<span>${esc(s.quest)}</span>`;
+    layer.appendChild(m);
+  }
+}
+
+function activeMapKey(): string | null {
+  return fix?.mapKey ?? raid?.mapKey ?? null;
+}
+
+async function ensureAssets(key: string) {
+  if (assetsKey === key || assetsLoading === key) return;
+  assetsLoading = key;
+  const a = await window.overlay.getMapAssets(key);
+  assetsLoading = null;
+  assets = a;
+  assetsKey = key;
+  renderMap();
+}
+
+/** Puts the map art into a viewport, sized w×h px, and returns its layer. */
+function mapLayer(view: HTMLElement, a: MapAssets, w: number, h: number): HTMLDivElement {
+  let entry = svgFor.get(view);
+  if (!entry || entry.key !== a.config.key) {
+    view.innerHTML = "";
+    const layer = document.createElement("div");
+    layer.className = "maplayer";
+    const svg = a.svg ? buildSvg(a.svg, a.config.svgLayer) : null;
+    if (svg) layer.appendChild(svg);
+    view.appendChild(layer);
+    entry = { key: a.config.key, layer };
+    svgFor.set(view, entry);
+  }
+  const layer = entry.layer;
+  layer.style.width = `${w}px`;
+  layer.style.height = `${h}px`;
+  layer.querySelectorAll(".exfil, .me, .qspot").forEach((n) => n.remove());
+  view.querySelectorAll(":scope > .me, :scope > .nomap").forEach((n) => n.remove());
+  return layer;
+}
+
+function noMap(view: HTMLElement, text: string) {
+  svgFor.delete(view);
+  view.innerHTML = `<div class="nomap">${esc(text)}</div>`;
+}
+
+function ageText(): string {
+  return fix ? `fix ${mmss((Date.now() - fix.at) / 1000)} ago` : "no fix yet";
+}
+
+function renderMap() {
+  const mini = $("mini");
+  const full = $("full");
+  mini.hidden = mapMode !== "mini";
+  full.hidden = mapMode !== "full";
+  if (mapMode === "off") return;
+
+  const key = activeMapKey();
+  const view = $(mapMode === "mini" ? "mini-view" : "full-view");
+  // A fix taken before the logs named the map belongs to the current raid's map.
+  const hasFix = !!fix && (fix.mapKey ?? key) === key;
+
+  if (mapMode === "mini") {
+    $("mini-left").textContent = raid?.phase === "in-raid" && raid.startedAt ? mmss(Math.max(0, (Date.now() - raid.startedAt) / 1000)) : (raid?.mapName ?? "");
+    $("mini-right").innerHTML = "";
+    $("mini-age").textContent = hasFix ? ageText() : "";
+    $("mini-quest").innerHTML = "";
+  } else {
+    $("full-title").textContent = assets?.config.name ?? raid?.mapName ?? "Map";
+    $("full-age").textContent = hasFix ? ageText() : "";
+    $("full-ext").textContent = "";
+    $("full-quest").innerHTML = "";
+    $("full-quest").hidden = true;
+  }
+
+  if (!key) return noMap(view, "Start a raid so the overlay knows the map.");
+  if (assetsKey !== key) {
+    void ensureAssets(key);
+    return noMap(view, "Loading map…");
+  }
+  if (!assets) return noMap(view, "No map art for this map yet.");
+  if (!assets.svg) return noMap(view, "Couldn't download the map from tarkov.dev.");
+
+  const cfg = assets.config;
+  const box = mapBox(cfg);
+  const near = hasFix ? nearestExtract(assets, fix!) : null;
+  const spots = questSpots(key);
+  const nearQ = hasFix ? nearestSpot(spots, fix!) : null;
+
+  if (mapMode === "mini") {
+    if (!hasFix) return noMap(view, "Press your screenshot key to place yourself.");
+    const V = view.clientWidth || 170;
+    const k = V / 2 / ((currentSettings?.minimap.radiusMeters ?? 120) * cfg.transform[0]);
+    const layer = mapLayer(view, assets, box.w * k, box.h * k);
+    const [px, py] = project(cfg, fix!.x, fix!.z);
+    const lx = (px - box.minX) * k;
+    const ly = (py - box.minY) * k;
+    layer.style.transform = `translate(${V / 2 - lx}px, ${V / 2 - ly}px)`;
+    for (const e of assets.extracts) {
+      if (e.faction === "scav") continue;
+      const [ex, ey] = project(cfg, e.x, e.z);
+      const dot = document.createElement("div");
+      dot.className = "exfil" + (near && e.name === near.name ? " near" : "");
+      dot.style.left = `${(ex - box.minX) * k}px`;
+      dot.style.top = `${(ey - box.minY) * k}px`;
+      layer.appendChild(dot);
+    }
+    placeSpots(layer, cfg, box, k, spots, false, nearQ);
+    const me = document.createElement("div");
+    me.className = "me";
+    me.innerHTML = ME_SVG;
+    me.style.left = `${V / 2}px`;
+    me.style.top = `${V / 2}px`;
+    me.style.transform = `rotate(${arrowDeg(cfg, fix!.yaw)}deg)`;
+    view.appendChild(me);
+    if (near) $("mini-right").innerHTML = `<span class="g">${esc(near.name)}</span> <span class="num">~${Math.round(near.dist)} m</span>`;
+    $("mini-quest").innerHTML = nearQ ? `<span class="t">◆ ${esc(nearQ.quest)}</span> <span class="num">~${Math.round(nearQ.dist)} m</span>` : "";
+    return;
+  }
+
+  // Full map: the whole SVG fitted to the panel width.
+  const W = view.clientWidth || 420;
+  const k = W / box.w;
+  view.style.height = `${box.h * k}px`;
+  const layer = mapLayer(view, assets, W, box.h * k);
+  layer.style.transform = "";
+  for (const e of assets.extracts) {
+    if (e.faction === "scav") continue;
+    const [ex, ey] = project(cfg, e.x, e.z);
+    const dot = document.createElement("div");
+    dot.className = "exfil" + (near && e.name === near.name ? " near" : "");
+    dot.style.left = `${(ex - box.minX) * k}px`;
+    dot.style.top = `${(ey - box.minY) * k}px`;
+    dot.innerHTML = `<span>${esc(e.name)}</span>`;
+    layer.appendChild(dot);
+  }
+  placeSpots(layer, cfg, box, k, spots, true, nearQ);
+  if (hasFix) {
+    const [px, py] = project(cfg, fix!.x, fix!.z);
+    const me = document.createElement("div");
+    me.className = "me";
+    me.innerHTML = ME_SVG;
+    me.style.left = `${(px - box.minX) * k}px`;
+    me.style.top = `${(py - box.minY) * k}px`;
+    me.style.transform = `rotate(${arrowDeg(cfg, fix!.yaw)}deg)`;
+    layer.appendChild(me);
+  }
+  if (near) $("full-ext").innerHTML = `Nearest <span class="g">${esc(near.name)}</span> <span class="num">~${Math.round(near.dist)} m</span>`;
+  $("full-quest").innerHTML = nearQ
+    ? `<span class="t">◆ ${esc(nearQ.quest)}</span> <span class="num">~${Math.round(nearQ.dist)} m</span> · ${esc(nearQ.step)}`
+    : spots.length
+      ? `<span class="t">◆</span> ${spots.length} tracked quest spot${spots.length > 1 ? "s" : ""} on this map`
+      : "";
+  $("full-quest").hidden = !$("full-quest").innerHTML;
+}
+
+window.overlay.getPlayerFix().then((f) => {
+  if (f) fix = f;
+  renderMap();
+});
+window.overlay.onPlayerFix((f) => {
+  fix = f;
+  renderMap();
+});
+window.overlay.onMinimapMode((m) => {
+  mapMode = m;
+  renderMap();
+});
+setInterval(() => {
+  if (mapMode === "off" || !fix) return;
+  $(mapMode === "mini" ? "mini-age" : "full-age").textContent = ageText();
+}, 1000);
+
+// ---- Between-raid panels (F8) -----------------------------------------------------------------
+let betweenOpen = false;
+let betweenSeq = 0;
+
+const kRub = (n: number) => (Math.abs(n) >= 1e6 ? `₽ ${(n / 1e6).toFixed(2)}M` : rub(n));
+
+async function refreshBetween() {
+  if (!betweenOpen) return;
+  const seq = ++betweenSeq;
+  const [d] = await Promise.all([window.overlay.getBetween(), loadQuests()]);
+  if (seq !== betweenSeq || !d) return;
+
+  const q = d.quests;
+  const tracked = trackedQuests();
+  $("bw-qcount").textContent = `${tracked.length} tracked · ${q.active.length} active`;
+  const trackedHtml = tracked.length
+    ? tracked.slice(0, 4).map((t) => questBlock(t, null, 5)).join("") +
+      (tracked.length > 4 ? `<div class="sub">+${tracked.length - 4} more tracked</div>` : "") +
+      (q.active.some((t) => !t.tracked)
+        ? `<div class="row" style="margin-top:calc(var(--u)*8)"><span class="k">Also active</span><span class="sub"><span class="key">${esc(currentSettings?.hotkeys.quests ?? "F9")}</span> to track</span></div>`
+        : "")
+    : `<div class="sub" style="margin-bottom:calc(var(--u)*4)">Press <span class="key">${esc(currentSettings?.hotkeys.quests ?? "F9")}</span> to pick quests to track and see their steps here.</div>`;
+  const list = trackedHtml + q.active
+    .filter((t) => !t.tracked)
+    .slice(0, tracked.length ? 5 : 8)
+    .map((t) => `<div class="chk"><i></i><span>${esc(t.name)}<span class="sub">· ${esc(t.maps.join(", ") || t.trader)}</span></span></div>`)
+    .join("");
+  const untracked = q.active.filter((t) => !t.tracked).length;
+  const shown = tracked.length ? 5 : 8;
+  const more = untracked > shown ? `<div class="sub">+${untracked - shown} more</div>` : "";
+  const unknown = q.unknown ? `<div class="sub">${q.unknown} more the logs mention but tarkov.dev couldn't name.</div>` : "";
+  const keep = q.keep.length
+    ? `<div class="row" style="margin-top:calc(var(--u)*8)"><span class="k">Keep (found in raid)</span><span class="t">${q.keep.reduce((n, k) => n + k.count, 0)} items</span></div>
+       <div class="sub">${q.keep.slice(0, 6).map((k) => `${esc(k.name)} ×${k.count}`).join(" · ")}${q.keep.length > 6 ? " …" : ""}</div>`
+    : "";
+  const done = q.finishedToday ? `<div class="row"><span class="k">Completed today</span><span>${q.finishedToday}</span></div>` : "";
+  $("bw-quests").innerHTML =
+    list || unknown || keep
+      ? list + more + unknown + keep + done
+      : `<div class="empty">No active quests seen yet. They appear as the game logs quest starts and hand-ins.</div>${done}`;
+
+  $("bw-cmode").textContent = `${d.mode === "pve" ? "PVE" : "PVP"} prices · profit / hour`;
+  $("bw-crafts").innerHTML = d.crafts.length
+    ? d.crafts
+        .map((c) => `<div class="row"><span>${esc(c.name)}<span class="sub">· ${esc(c.station)} · ${c.hours} h</span></span><span class="num g">${kRub(c.perHour)}</span></div>`)
+        .join("")
+    : `<div class="empty">${d.error ? "Couldn't load crafts from tarkov.dev." : "No profitable crafts right now."}</div>`;
+
+  $("bw-cnote").textContent = d.craftsFiltered ? "Before flea fees · your station levels" : "Before flea fees · all station levels (set yours in Settings)";
+
+  const h = d.hideout;
+  const hList = h.next
+    .slice(0, 5)
+    .map(
+      (n) => `<div class="hrow"><div class="row"><span>${esc(n.station)} <span class="t">${n.level}</span></span><span class="sub">${n.hours ? `${n.hours} h` : ""}</span></div>
+        <div class="items">${[...n.money.map(esc), ...n.items.map((i) => `${esc(i.name)} ×${i.count}`)].join(" · ") || "No items needed"}${
+          [...n.traders, ...n.skills].length ? ` <span class="sub">· ${esc([...n.traders, ...n.skills].join(", "))}</span>` : ""
+        }</div></div>`,
+    )
+    .join("");
+  const hMore = h.next.length > 5 ? `<div class="sub">+${h.next.length - 5} more ready to build</div>` : "";
+  const hBlocked = h.blocked.length
+    ? `<div class="sub" style="margin-top:calc(var(--u)*4)">Waiting on another station: ${esc(h.blocked.slice(0, 3).map((b) => `${b.station} ${b.level} (needs ${b.needs.join(", ")})`).join(" · "))}${h.blocked.length > 3 ? " …" : ""}</div>`
+    : "";
+  const hItems = h.items.length
+    ? `<div class="row total"><span class="k">Keep for hideout</span><span class="t">${h.items.reduce((n, i) => n + i.count, 0)} items</span></div>
+       <div class="sub">${h.items.slice(0, 8).map((i) => `${esc(i.name)} ×${i.count}`).join(" · ")}${h.items.length > 8 ? " …" : ""}</div>`
+    : "";
+  $("bw-hcount").textContent = h.set ? `${h.next.length} ready · ${h.maxed} maxed` : "next upgrades";
+  $("bw-hideout").innerHTML = !h.set
+    ? `<div class="empty">Set your station levels in Settings → Hideout (tray icon) to see what to build next.</div>`
+    : hList
+      ? hList + hMore + hBlocked + hItems
+      : h.blocked.length
+        ? hBlocked
+        : `<div class="empty">${d.error ? "Couldn't load the hideout from tarkov.dev." : "Everything's built. Nice."}</div>`;
+
+  const s = d.sales;
+  const sales = s.today
+    .slice(0, 8)
+    .map((x) => `<div class="row"><span>${esc(x.name)}${x.count > 1 ? ` ×${x.count}` : ""}</span><span class="num g">${rub(x.roubles)}</span></div>`)
+    .join("");
+  const expired = s.expiredToday
+    .slice(0, 4)
+    .map((x) => `<div class="row"><span>${esc(x.name)}${x.count > 1 ? ` ×${x.count}` : ""}</span><span class="k">expired</span></div>`)
+    .join("");
+  $("bw-sales").innerHTML =
+    sales || expired
+      ? `${sales}${expired}<div class="row total"><span class="k">Total</span><span class="num big">${rub(s.total)}</span></div>`
+      : `<div class="empty">No flea sales today yet.</div>`;
+
+  const last = d.lastRaid;
+  $("bw-last-panel").hidden = !last;
+  if (last) {
+    const t = (n: number | null) => (n == null ? "—" : mmss(n));
+    $("bw-lastmap").textContent = last.mapName;
+    $("bw-last").innerHTML = `<div class="row"><span class="k">Queue · load · raid</span><span class="num">${t(last.queueSeconds)} · ${t(last.loadSeconds)} · ${t(last.raidSeconds)}</span></div>
+      <div class="row"><span class="k">Quests completed today</span><span>${q.finishedToday}</span></div>`;
+  }
+  $("bw-error").textContent = d.error ? `tarkov.dev: ${d.error} (showing saved data)` : "";
+}
+
+window.overlay.onBetweenVisible((v) => {
+  betweenOpen = v;
+  $("between").hidden = !v;
+  renderTracker();
+  void refreshBetween();
+});
+window.overlay.onBetweenChanged(() => void refreshBetween());
+
+// ---- Settings (applied live when changed in the Settings window) ------------------------------
+function applySettings(s: Settings) {
+  const root = document.documentElement.style;
+  root.setProperty("--pa", String(s.panelOpacity));
+  root.setProperty("--scale", String(s.uiScale));
+  root.setProperty("--mini", String(s.minimap.size));
+  root.setProperty("--full", String(s.minimap.fullSize));
+  if (!raid || raid.sessionMode === "unknown") $("mode").textContent = s.gameMode === "pve" ? "PVE" : "PVP";
+  sourceEl.textContent = `${s.gameMode === "pve" ? "PVE" : "PVP"} prices from tarkov.dev`;
+  $("hk-toggle").textContent = s.hotkeys.togglePanels;
+  $("hk-price").textContent = s.hotkeys.priceCheck;
+  $("hk-map").textContent = s.hotkeys.minimap;
+  $("hk-map2").textContent = s.hotkeys.minimap;
+  $("hk-between").textContent = s.hotkeys.between;
+  $("hk-quests").textContent = s.hotkeys.quests;
+  $("hk-quests2").textContent = s.hotkeys.quests;
+  $("clock").hidden = !s.show.clock;
+  if (!s.show.banner) $("banner").hidden = true;
+  $("mini").classList.toggle("square", s.minimap.shape === "square");
+  currentSettings = s;
+  renderTracker();
+  // Sizes changed: rebuild the map at the new size.
+  svgFor.clear();
+  renderMap();
+}
+
+window.overlay.getSettings().then(applySettings);
+window.overlay.onSettings(applySettings);
+
+// ---- Quests: tracked-quests panel and quest picker (F9) ---------------------------------------
+let questsData: QuestsData | null = null;
+let questsSeq = 0;
+let pickerOpen = false;
+let pickSel = 0;
+let pickList: QuestInfo[] = [];
+
+async function loadQuests() {
+  const seq = ++questsSeq;
+  const d = await window.overlay.getQuests();
+  if (seq === questsSeq && d) questsData = d;
+}
+
+const trackedQuests = () => (questsData?.quests ?? []).filter((q) => q.tracked);
+
+/** The map the tracker focuses on: the one loading or being played, else none. */
+function focusMap(): { key: string; name: string } | null {
+  if (!raid || !raid.mapKey) return null;
+  return ["loading", "matching", "starting", "in-raid"].includes(raid.phase) ? { key: raid.mapKey, name: raid.mapName ?? raid.mapKey } : null;
+}
+
+const onMap = (keys: string[], map: string) => keys.length === 0 || keys.includes(map);
+
+function keysLine(keys: string[][]): string {
+  return keys.length ? `<div class="keys"><span class="tag">Key</span> ${keys.map((alts) => alts.map(esc).join(" or ")).join(" + ")}</div>` : "";
+}
+
+function stepHtml(st: QuestStep, map: string | null, clickable = false): string {
+  const away = map && !onMap(st.mapKeys, map);
+  const where = st.mapNames.length && (!map || away) ? `<span class="tag">${esc(st.mapNames.join(" / "))}</span>` : "";
+  const fir = st.fir ? `<span class="tag">FIR</span>` : "";
+  const opt = st.optional ? ` <span class="sub">(optional)</span>` : "";
+  const attr = clickable ? ` data-step="${esc(st.id)}" role="checkbox" aria-checked="${st.done}"` : "";
+  return `<div class="step${st.done ? " done" : ""}${away ? " away" : ""}"${attr}><i></i><span>${esc(st.text)}${opt}${fir}${where}</span></div>${st.done ? "" : keysLine(st.keys)}`;
+}
+
+/** One tracked quest with its open steps. With a map, steps elsewhere fold into "+N elsewhere". */
+function questBlock(q: QuestInfo, map: string | null, maxSteps = 8): string {
+  const open = q.steps.filter((s) => !s.done);
+  const here = map ? open.filter((s) => onMap(s.mapKeys, map)) : open;
+  const elsewhere = open.length - here.length;
+  const doneN = q.steps.length - open.length;
+  const steps = here.slice(0, maxSteps).map((s) => stepHtml(s, map)).join("");
+  const extra = here.length > maxSteps ? here.length - maxSteps : 0;
+  const notes = [
+    extra ? `+${extra} more step${extra > 1 ? "s" : ""}` : "",
+    elsewhere ? `+${elsewhere} on other maps` : "",
+    !open.length ? "All steps ticked off · hand it in" : "",
+  ].filter(Boolean);
+  return `<div class="tq"><div class="tq-name"><span>${esc(q.name)}</span><span class="sub">${esc(q.trader)}${doneN ? ` · ${doneN}/${q.steps.length}` : ""}</span></div>
+    ${steps}${notes.length ? `<div class="more">${notes.join(" · ")}</div>` : ""}</div>`;
+}
+
+function renderTracker() {
+  const el = $("tracker");
+  const tracked = trackedQuests();
+  const blocked = pickerOpen || !pricePanel.hidden || betweenOpen || currentSettings?.show.tracker === false;
+  if (blocked || !tracked.length) {
+    el.hidden = true;
+    return;
+  }
+  const fm = focusMap();
+  const filter = !!fm && currentSettings?.tracker.onlyThisMap !== false;
+  const shown = filter ? tracked.filter((q) => q.mapKeys.length === 0 || q.mapKeys.includes(fm!.key) || q.steps.some((s) => !s.done && onMap(s.mapKeys, fm!.key))) : tracked;
+  $("tr-map").textContent = fm ? fm.name : `${tracked.length} tracked`;
+  $("tr-body").innerHTML = shown.length
+    ? shown.map((q) => questBlock(q, fm?.key ?? null)).join("")
+    : `<div class="empty sub">None of your tracked quests have steps on ${esc(fm?.name ?? "this map")}.</div>`;
+  const hiddenN = tracked.length - shown.length;
+  $("tr-note").textContent = hiddenN ? `${hiddenN} tracked for other maps` : questsData?.error ? "Offline · saved quest data" : "";
+  el.hidden = false;
+}
+
+// -- picker
+const qq = $<HTMLInputElement>("qq");
+
+function matches(q: QuestInfo, words: string[]): boolean {
+  const hay = `${q.name} ${q.trader} ${q.maps.join(" ")}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+function statusTag(q: QuestInfo): string {
+  if (q.status === "started") return `<span class="tag">Active</span>`;
+  if (q.status === "finished") return `<span class="tag" style="color:var(--green)">Done</span>`;
+  if (q.status === "failed") return `<span class="tag" style="color:var(--red)">Failed</span>`;
+  return q.minLevel ? `<span class="sub">Lvl ${q.minLevel}</span>` : "";
+}
+
+function renderPicker(keepSel = true) {
+  if (!pickerOpen) return;
+  const all = questsData?.quests ?? [];
+  const words = qq.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const prevId = keepSel ? pickList[pickSel]?.id : undefined;
+  pickList = words.length
+    ? all.filter((q) => matches(q, words)).slice(0, 80)
+    : all.filter((q) => q.tracked || q.status === "started");
+  const browse = !words.length && !pickList.length;
+  if (browse) pickList = all.filter((q) => q.status === null).slice(0, 80);
+  const i = prevId ? pickList.findIndex((q) => q.id === prevId) : -1;
+  pickSel = i >= 0 ? i : Math.min(pickSel, Math.max(0, pickList.length - 1));
+  if (!keepSel) pickSel = 0;
+
+  $("qp-list").innerHTML = pickList.length
+    ? pickList
+        .map(
+          (q, n) => `<button class="qi${n === pickSel ? " sel" : ""}${q.tracked ? " on" : ""}" data-n="${n}" role="option" aria-selected="${n === pickSel}">
+            <span class="star" data-star="${n}" title="Track">${q.tracked ? "★" : "☆"}</span>
+            <span>${esc(q.name)}<span class="sub">${esc([q.trader, q.maps.join(", ")].filter(Boolean).join(" · "))}</span></span>${statusTag(q)}</button>`,
+        )
+        .join("")
+    : `<div class="msg">${
+        !questsData
+          ? "Loading quests…"
+          : questsData.error && !all.length
+            ? `Couldn't load quests from tarkov.dev: ${esc(questsData.error)}`
+            : words.length
+              ? `No quests match “${esc(qq.value)}”.`
+              : "No quests yet."
+      }</div>`;
+  const tracked = all.filter((q) => q.tracked).length;
+  $("qp-count").textContent = words.length
+    ? `${pickList.length} found · ${tracked} tracked`
+    : browse
+      ? `No active quests from the logs yet · type to search all ${all.length}`
+      : `${tracked} tracked · active from game logs · type to search all ${all.length}`;
+  $("qp-list").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+  renderDetail();
+}
+
+function renderDetail() {
+  const q = pickList[pickSel];
+  const el = $("qp-detail");
+  if (!q) {
+    el.innerHTML = `<div class="msg">Search for a quest by name, trader or map, then press Enter to track it.</div>`;
+    return;
+  }
+  const facts = [q.trader, q.minLevel ? `level ${q.minLevel}` : "", q.kappa ? "needed for Kappa" : "", q.maps.join(", ")].filter(Boolean);
+  const done = q.steps.filter((s) => s.done).length;
+  el.innerHTML = `<h3>${esc(q.name)}</h3><div class="sub">${esc(facts.join(" · "))}</div>
+    <div class="qp-actions"><button class="btn${q.tracked ? " off" : ""}" data-track="1">${q.tracked ? "Untrack" : "Track"}</button>
+      ${statusTag(q)}${done ? `<span class="sub">${done}/${q.steps.length} ticked</span>` : ""}
+      ${q.wiki ? `<a href="${esc(q.wiki)}" target="_blank" rel="noreferrer">Wiki</a>` : ""}</div>
+    ${q.steps.map((s) => stepHtml(s, null, true)).join("")}`;
+}
+
+async function toggleTrack(q: QuestInfo) {
+  q.tracked = !q.tracked; // show it at once; the main process confirms with quests:changed
+  renderPicker();
+  renderTracker();
+  await window.overlay.setTracked(q.id, q.tracked);
+}
+
+$("qp-list").addEventListener("click", (e) => {
+  const t = e.target as HTMLElement;
+  const star = t.closest<HTMLElement>("[data-star]");
+  const b = t.closest<HTMLElement>(".qi");
+  if (!b) return;
+  pickSel = Number(b.dataset.n);
+  if (star) void toggleTrack(pickList[pickSel]);
+  else renderPicker();
+  qq.focus();
+});
+
+$("qp-detail").addEventListener("click", (e) => {
+  const t = e.target as HTMLElement;
+  const q = pickList[pickSel];
+  if (!q) return;
+  if (t.closest("[data-track]")) {
+    void toggleTrack(q);
+    qq.focus();
+    return;
+  }
+  const stepEl = t.closest<HTMLElement>("[data-step]");
+  if (!stepEl) return;
+  const st = q.steps.find((s) => s.id === stepEl.dataset.step);
+  if (!st) return;
+  st.done = !st.done;
+  renderDetail();
+  renderTracker();
+  void window.overlay.setStepDone(st.id, st.done);
+  qq.focus();
+});
+
+qq.addEventListener("input", () => renderPicker(false));
+qq.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (!pickList.length) return;
+    pickSel = (pickSel + (e.key === "ArrowDown" ? 1 : -1) + pickList.length) % pickList.length;
+    renderPicker();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    const q = pickList[pickSel];
+    if (q) void toggleTrack(q);
+  }
+});
+
+window.overlay.onQuestPicker(async (open) => {
+  pickerOpen = open;
+  $("qpick").hidden = !open;
+  renderTracker();
+  if (!open) return;
+  qq.focus();
+  qq.select();
+  renderPicker();
+  await loadQuests();
+  renderPicker();
+});
+
+window.overlay.onQuestsChanged(async () => {
+  await loadQuests();
+  renderTracker();
+  renderPicker();
+  renderMap();
+});
+
+void loadQuests().then(() => {
+  renderTracker();
+  renderMap();
+});

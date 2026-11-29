@@ -1,0 +1,29 @@
+// Exposes a small, typed API to the renderer. The renderer gets no Node or Electron access.
+import { contextBridge, ipcRenderer } from "electron";
+import type { OverlayBridge } from "../shared/types";
+
+const bridge: OverlayBridge = {
+  getSettings: () => ipcRenderer.invoke("settings:get"),
+  searchPrices: (query) => ipcRenderer.invoke("prices:search", query),
+  closePriceCheck: () => ipcRenderer.send("price-check:close"),
+  onTogglePanels: (cb) => ipcRenderer.on("overlay:toggle-panels", (_e, visible: boolean) => cb(visible)),
+  onPriceCheck: (cb) => ipcRenderer.on("overlay:price-check", (_e, open: boolean) => cb(open)),
+  getRaidState: () => ipcRenderer.invoke("raid:get"),
+  onRaidState: (cb) => ipcRenderer.on("raid:state", (_e, state) => cb(state)),
+  getPlayerFix: () => ipcRenderer.invoke("player:get"),
+  onPlayerFix: (cb) => ipcRenderer.on("player:fix", (_e, fix) => cb(fix)),
+  onMinimapMode: (cb) => ipcRenderer.on("minimap:mode", (_e, mode) => cb(mode)),
+  getMapAssets: (key) => ipcRenderer.invoke("map:assets", key),
+  onSettings: (cb) => ipcRenderer.on("settings:changed", (_e, s) => cb(s)),
+  getBetween: () => ipcRenderer.invoke("between:get"),
+  onBetweenVisible: (cb) => ipcRenderer.on("between:visible", (_e, v: boolean) => cb(v)),
+  onBetweenChanged: (cb) => ipcRenderer.on("between:changed", () => cb()),
+  getQuests: () => ipcRenderer.invoke("quests:get"),
+  setTracked: (id, on) => ipcRenderer.invoke("quests:track", id, on),
+  setStepDone: (id, on) => ipcRenderer.invoke("quests:step", id, on),
+  closeQuestPicker: () => ipcRenderer.send("quest-picker:close"),
+  onQuestPicker: (cb) => ipcRenderer.on("quests:picker", (_e, open: boolean) => cb(open)),
+  onQuestsChanged: (cb) => ipcRenderer.on("quests:changed", () => cb()),
+};
+
+contextBridge.exposeInMainWorld("overlay", bridge);

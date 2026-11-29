@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'">
+  <title>Tarkov PVE Overlay</title>
+  <link rel="stylesheet" href="../settings/settings.css">
+  <link rel="stylesheet" href="unlock.css">
+</head>
+<body>
+  <form id="form" autocomplete="off">
+    <h1>Tarkov PVE Overlay</h1>
+    <p class="lead">Enter the access code you were given.</p>
+    <input type="text" id="code" placeholder="XXXX-XXXX-XXXX" spellcheck="false" aria-label="Access code" autofocus>
+    <div class="buttons"><button type="submit" id="go">Unlock</button><button type="button" class="quiet" id="quit">Quit</button></div>
+    <p id="status" role="status"></p>
+  </form>
+  <script src="unlock.js"></script>
+</body>
+</html>

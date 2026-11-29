@@ -1,0 +1,364 @@
+// Types shared by the main process, preload and renderer.
+// Keep this file free of runtime code: the renderer only uses it for types.
+
+export type GameMode = "pve" | "regular";
+
+export interface Hotkeys {
+  /** Show or hide every overlay panel. */
+  togglePanels: string;
+  /** Open the price check search box (makes the overlay take input until Esc). */
+  priceCheck: string;
+  /** Cycle the map: off → mini map → full map → off. */
+  minimap: string;
+  /** Show / hide the between-raid panels (quests, crafts, flea sales, last raid). */
+  between: string;
+  /** Open the quest picker: search quests, track them and tick off steps (takes input until Esc). */
+  quests: string;
+}
+
+export type MinimapMode = "off" | "mini" | "full";
+
+export interface Settings {
+  gameMode: GameMode;
+  /** Panel background opacity, 0.4 to 1. */
+  panelOpacity: number;
+  /** Size of all panels and text, 0.7 to 1.5 (1 = as designed at 1600 px wide). */
+  uiScale: number;
+  /** Optional parts of the overlay. */
+  show: {
+    /** The two in-game Tarkov clock times on the strip. */
+    clock: boolean;
+    /** "Detected · map · PVE" banner when a map loads. */
+    banner: boolean;
+    /** Open the between-raid panels by themselves when a raid ends. */
+    betweenAuto: boolean;
+    /** The tracked-quests panel (top left). */
+    tracker: boolean;
+  };
+  tracker: {
+    /** In raid, only show tracked quests with steps on the map you're on. */
+    onlyThisMap: boolean;
+    /** Track a quest by itself when the logs say you've started it. */
+    autoTrack: boolean;
+  };
+  hotkeys: Hotkeys;
+  /** Start the overlay when you sign in to Windows (installed or portable .exe only). */
+  startWithWindows: boolean;
+  /** Index into screen.getAllDisplays(); 0 is used if the display is missing. */
+  display: number;
+  /**
+   * Your EFT install folder or its Logs folder. Leave null to find it automatically
+   * (launcher registry entry, Steam, then C:\Battlestate Games\EFT).
+   */
+  eftLogsPath: string | null;
+  minimap: {
+    /** "circle" (default) or "square" (shows a bit more). */
+    shape: "circle" | "square";
+    /** How many metres from you to the edge of the mini map. */
+    radiusMeters: number;
+    /** Mini map width in design pixels (scaled with uiScale), 120 to 320. */
+    size: number;
+    /** Full map width in design pixels, 300 to 700. */
+    fullSize: number;
+    /** Whether the map is showing when the overlay starts. */
+    startMode: "off" | "mini";
+    /** Tap the map key for the mini map, hold it to peek at the full map (Windows). */
+    holdToPeek: boolean;
+    /** Show where tracked quest steps happen on the mini and full map. */
+    questMarkers: boolean;
+  };
+  screenshots: {
+    /** Leave null for Documents\Escape From Tarkov\Screenshots. */
+    folder: string | null;
+    /** Move position screenshots to the Recycle Bin once read, so they don't pile up. */
+    recycleAfterRead: boolean;
+  };
+}
+
+/** Your position, read from the filename of the newest Tarkov screenshot. */
+export interface PlayerFix {
+  x: number;
+  y: number;
+  z: number;
+  /** Facing in degrees, same convention as tarkov.dev. */
+  yaw: number;
+  /** When the screenshot appeared (ms since epoch). */
+  at: number;
+  /** tarkov.dev map key (e.g. "customs") from the logs at the time, or null if unknown. */
+  mapKey: string | null;
+}
+
+/** Map placement data, from tarkov.dev's maps.json (interactive SVG maps only). */
+export interface MapConfig {
+  key: string;
+  name: string;
+  svgPath: string;
+  svgLayer: string;
+  /** [scaleX, marginX, scaleY, marginY]; scale is map units per in-game metre. */
+  transform: [number, number, number, number];
+  coordinateRotation: number;
+  /** [[x, z], [x, z]] corners in game coordinates that the SVG is stretched over. */
+  bounds: [[number, number], [number, number]];
+}
+
+export interface Extract {
+  name: string;
+  faction: string;
+  x: number;
+  z: number;
+}
+
+export interface MapAssets {
+  config: MapConfig;
+  /** SVG markup, or null if it couldn't be downloaded. */
+  svg: string | null;
+  extracts: Extract[];
+}
+
+/** "regular" is PVP. */
+export type SessionMode = "pve" | "regular" | "unknown";
+
+/** idle → loading (map loading) → matching → starting (countdown) → in-raid → ended */
+export type RaidPhase = "idle" | "loading" | "matching" | "starting" | "in-raid" | "ended";
+
+export interface RaidState {
+  logsPath: string | null;
+  logsFound: boolean;
+  /** From "Session mode:" in the logs; the price check follows it when known. */
+  sessionMode: SessionMode;
+  phase: RaidPhase;
+  mapId: string | null;
+  mapName: string | null;
+  /** tarkov.dev map key, e.g. "customs". */
+  mapKey: string | null;
+  queueSeconds: number | null;
+  loadSeconds: number | null;
+  raidId: string | null;
+  /** When the raid began (ms since epoch), from GameStarted. */
+  startedAt: number | null;
+  endedAt: number | null;
+  updatedAt: number;
+}
+
+export interface PriceItem {
+  id: string;
+  name: string;
+  shortName: string;
+  width: number;
+  height: number;
+  iconLink: string | null;
+  /** Flea 24h average, falling back to the last low price. Null if not sold on the flea. */
+  fleaPrice: number | null;
+  perSlot: number | null;
+  bestTrader: { name: string; price: number } | null;
+  /** Where the item sells for the most, before flea fees. */
+  bestPlace: "flea" | "trader" | null;
+  /** How much more the best place pays than the other option. */
+  bestPlaceMargin: number | null;
+  questNames: string[];
+  updated: string | null;
+  /** Set for ammo. */
+  ammo: AmmoStats | null;
+  /** Trader barters that give this item ("get") or take it ("use"). */
+  barters: BarterOffer[];
+}
+
+export interface AmmoStats {
+  caliber: string;
+  damage: number;
+  /** Damage of all pellets together (buckshot), else the same as damage. */
+  totalDamage: number;
+  pen: number;
+  armorDamage: number;
+  /** 0–100. */
+  frag: number;
+  speed: number | null;
+  tracer: boolean;
+  /** Rough guide: armor class it handles well (pen ≥ 10 × class), 0–6. */
+  goodVsClass: number;
+  /** Other rounds of the same caliber, best penetration first (includes this one). */
+  sameCaliber: { id: string; name: string; pen: number; damage: number; price: number | null }[];
+}
+
+export interface BarterOffer {
+  kind: "get" | "use";
+  trader: string;
+  level: number;
+  /** Quest that unlocks it, if any. */
+  unlock: string | null;
+  /** What you hand over, e.g. "2× Wires · 1× Bolts". */
+  give: string;
+  /** What you get, e.g. "1× Salewa". */
+  get: string;
+  /** Roubles the inputs cost at the cheapest buy price (null if some can't be priced). */
+  cost: number | null;
+  /** Roubles the rewards sell for (null if they can't be priced). */
+  value: number | null;
+}
+
+export interface PriceSearchResult {
+  query: string;
+  items: PriceItem[];
+  /** When this result was fetched from tarkov.dev (ms since epoch). */
+  fetchedAt: number;
+  error?: string;
+}
+
+export type OverlayMode = "passive" | "interactive";
+
+/** API exposed to the renderer as window.overlay by the preload script. */
+export interface OverlayBridge {
+  getSettings(): Promise<Settings>;
+  searchPrices(query: string): Promise<PriceSearchResult>;
+  closePriceCheck(): void;
+  onTogglePanels(cb: (visible: boolean) => void): void;
+  onPriceCheck(cb: (open: boolean) => void): void;
+  getRaidState(): Promise<RaidState>;
+  onRaidState(cb: (state: RaidState) => void): void;
+  getPlayerFix(): Promise<PlayerFix | null>;
+  onPlayerFix(cb: (fix: PlayerFix) => void): void;
+  onMinimapMode(cb: (mode: MinimapMode) => void): void;
+  getMapAssets(key: string): Promise<MapAssets | null>;
+  onSettings(cb: (s: Settings) => void): void;
+  getBetween(): Promise<BetweenData | null>;
+  onBetweenVisible(cb: (visible: boolean) => void): void;
+  /** Fired when new quest/flea events arrive, so the panels can refresh. */
+  onBetweenChanged(cb: () => void): void;
+  getQuests(): Promise<QuestsData | null>;
+  setTracked(taskId: string, tracked: boolean): Promise<void>;
+  setStepDone(stepId: string, done: boolean): Promise<void>;
+  closeQuestPicker(): void;
+  onQuestPicker(cb: (open: boolean) => void): void;
+  /** Tracking or ticks changed (here or from the logs). */
+  onQuestsChanged(cb: () => void): void;
+}
+
+/** Something the game logged that we keep track of between sessions. */
+export type LogEvent =
+  | { kind: "quest"; eventId: string; at: number; mode: SessionMode; taskId: string; status: "started" | "failed" | "finished" }
+  | { kind: "flea-sold"; eventId: string; at: number; mode: SessionMode; itemId: string; count: number; roubles: number }
+  | { kind: "flea-expired"; eventId: string; at: number; mode: SessionMode; itemId: string; count: number };
+
+/** Everything the between-raid panels show. */
+export interface BetweenData {
+  mode: GameMode;
+  quests: {
+    active: { id: string; name: string; trader: string; maps: string[]; since: number; tracked: boolean }[];
+    /** Quests the logs mention that tarkov.dev doesn't know (or couldn't be loaded). */
+    unknown: number;
+    keep: { name: string; count: number }[];
+    finishedToday: number;
+  };
+  sales: {
+    today: { name: string; count: number; roubles: number; at: number }[];
+    expiredToday: { name: string; count: number }[];
+    total: number;
+  };
+  crafts: { name: string; station: string; profit: number; perHour: number; hours: number }[];
+  /** True when crafts are limited to your station levels (you've set them in Settings). */
+  craftsFiltered: boolean;
+  hideout: {
+    /** You've set your station levels in Settings. */
+    set: boolean;
+    /** Next level of each station whose station prerequisites you meet. */
+    next: { station: string; level: number; items: { name: string; count: number }[]; money: string[]; traders: string[]; skills: string[]; hours: number }[];
+    /** Upgrades waiting on another station first. */
+    blocked: { station: string; level: number; needs: string[] }[];
+    /** All items the upgrades in `next` need, added up. */
+    items: { name: string; count: number }[];
+    maxed: number;
+  };
+  lastRaid: { mapName: string; queueSeconds: number | null; loadSeconds: number | null; raidSeconds: number | null; endedAt: number | null } | null;
+  /** Set when tarkov.dev couldn't be reached and names/crafts may be missing. */
+  error: string | null;
+}
+
+/** One step of a quest, as tarkov.dev words it. */
+export interface QuestStep {
+  id: string;
+  text: string;
+  optional: boolean;
+  /** tarkov.dev map keys this step happens on; empty = any map / not in raid. */
+  mapKeys: string[];
+  mapNames: string[];
+  /** Keys needed: each entry lists alternatives ("A or B"). */
+  keys: string[][];
+  /** Found-in-raid hand-in. */
+  fir: boolean;
+  /** Ticked off by you in the quest picker. */
+  done: boolean;
+  /** Where on the map it happens (tarkov.dev zones / quest item spawns), game x/z. */
+  spots: { mapKey: string; x: number; z: number }[];
+}
+
+export interface QuestInfo {
+  id: string;
+  name: string;
+  trader: string;
+  minLevel: number | null;
+  kappa: boolean;
+  wiki: string | null;
+  /** Map names across all steps (or the quest's own map). */
+  maps: string[];
+  mapKeys: string[];
+  /** From the game logs: null = never seen. */
+  status: "started" | "finished" | "failed" | null;
+  tracked: boolean;
+  steps: QuestStep[];
+}
+
+export interface QuestsData {
+  mode: GameMode;
+  /** Every quest tarkov.dev knows (tracked first, then active, then the rest by name). */
+  quests: QuestInfo[];
+  /** Tracked ids that tarkov.dev couldn't name (data not loaded yet). */
+  missing: number;
+  error: string | null;
+}
+
+/** A hideout station and the level you said it's at (Settings → Hideout). */
+export interface HideoutStationLevel {
+  id: string;
+  name: string;
+  maxLevel: number;
+  level: number;
+}
+
+export interface HideoutLevels {
+  mode: GameMode;
+  stations: HideoutStationLevel[];
+  error: string | null;
+}
+
+export interface DisplayInfo {
+  index: number;
+  label: string;
+}
+
+export interface SaveResult {
+  ok: boolean;
+  settings: Settings;
+  /** Problems, e.g. a hotkey another app already uses. Other changes are still saved. */
+  errors: string[];
+}
+
+/** API exposed to the Settings window as window.settingsApi. */
+export interface SettingsBridge {
+  get(): Promise<Settings>;
+  defaults(): Promise<Settings>;
+  save(patch: unknown): Promise<SaveResult>;
+  displays(): Promise<DisplayInfo[]>;
+  /** Pause global hotkeys while recording a new one, so pressing it doesn't fire it. */
+  pauseHotkeys(paused: boolean): void;
+  openFolder(which: "settings" | "screenshots" | "logs"): void;
+  /** False when running from source (npm start), where start-with-Windows can't apply. */
+  isPackaged(): Promise<boolean>;
+  hideout(): Promise<HideoutLevels>;
+  setHideoutLevel(stationId: string, level: number): Promise<void>;
+}
+
+/** API exposed to the access code window as window.unlockApi. */
+export interface UnlockBridge {
+  submit(code: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  quit(): void;
+}

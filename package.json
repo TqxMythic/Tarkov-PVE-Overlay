@@ -1,0 +1,67 @@
+{
+  "name": "tarkov-pve-overlay",
+  "version": "0.1.0",
+  "description": "Transparent, click-through Tarkov PVE overlay with a PVE price checker (tarkov.dev data).",
+  "main": "dist/main/main.js",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-static.mjs",
+    "start": "npm run build && electron .",
+    "demo": "npm run build && electron . --demo",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dist": "npm run build && electron-builder --win nsis portable",
+    "test": "npm run build && node test/logParser.test.js && node test/screenshotName.test.js && node test/queries.test.js && node test/crafts.test.js && node test/quests.test.js && node test/hideout.test.js && node test/holdKey.test.js && node test/priceCheck.test.js",
+    "dist:portable": "npm run build && electron-builder --win portable",
+    "code": "node scripts/access-code.mjs"
+  },
+  "build": {
+    "appId": "dev.tarkov-pve-overlay",
+    "productName": "Tarkov PVE Overlay",
+    "files": [
+      "dist/**",
+      "!dist/**/*.map",
+      "assets/**",
+      "access-codes.json",
+      "package.json",
+      "!node_modules/koffi/build/koffi/!(win32_x64)/**",
+      "!node_modules/koffi/src/**",
+      "!node_modules/koffi/vendor/**",
+      "!node_modules/koffi/doc/**"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "directories": {
+      "output": "release"
+    },
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "shortcutName": "Tarkov PVE Overlay",
+      "artifactName": "Tarkov-PVE-Overlay-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Tarkov-PVE-Overlay-${version}-portable.${ext}"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "electron": "^44.11.6",
+    "electron-builder": "^26.0.0",
+    "graphql": "^16.9.0",
+    "typescript": "~5.9.3"
+  },
+  "dependencies": {
+    "koffi": "^2.16.4"
+  }
+}
