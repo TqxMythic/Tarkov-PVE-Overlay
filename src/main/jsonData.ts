@@ -224,6 +224,7 @@ export function buildCrafts(crafts: unknown, items: ItemIndex, stations: Station
 
 /** A trader barter, by item id, as kept in the cache. */
 export interface CompactBarter {
+  id: string;
   trader: string;
   level: number;
   taskUnlock: string | null;
@@ -234,7 +235,8 @@ export interface CompactBarter {
 export function buildBarters(barters: unknown, traders: Dict<Vendor>): CompactBarter[] {
   return list(barters)
     .filter((b) => b?.offeredItem?.item)
-    .map((b) => ({
+    .map((b, i) => ({
+      id: String(b.id ?? i),
       trader: traders[b.trader]?.name ?? "Trader",
       level: b.minTraderLevel ?? b.level ?? 1,
       taskUnlock: typeof b.taskUnlock === "string" ? b.taskUnlock : b.taskUnlock?.id ?? null,

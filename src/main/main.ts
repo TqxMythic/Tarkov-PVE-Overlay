@@ -14,6 +14,7 @@ import { Progress } from "./progress";
 import { buildBetween } from "./between";
 import { buildQuests } from "./quests";
 import { getHideout } from "./tarkovData";
+import { openDownload, restartToUpdate, startUpdates, updateState } from "./updater";
 import { TapOrHold, acceleratorToVk, keyStateReader } from "./holdKey";
 import { isUnlocked, loadCodeHashes, tryUnlock } from "./access";
 import type { DisplayInfo, GameMode, HideoutLevels, Hotkeys, LogEvent, MinimapMode, PlayerFix, RaidState, SaveResult, Settings } from "../shared/types";
@@ -301,8 +302,22 @@ function createTray() {
   const icon = nativeImage.createFromPath(join(__dirname, "../../assets/tray.png"));
   tray = new Tray(icon);
   tray.setToolTip("Tarkov PVE Overlay");
+  refreshTrayMenu();
+}
+
+function refreshTrayMenu() {
+  if (!tray) return;
+  const up = updateState();
+  const update: Electron.MenuItemConstructorOptions[] =
+    up.status === "ready"
+      ? [{ label: `Restart to update to ${up.version}`, click: restartToUpdate }, { type: "separator" }]
+      : up.status === "available"
+        ? [{ label: `Download update ${up.version}…`, click: openDownload }, { type: "separator" }]
+        : [];
+  tray.setToolTip(up.status === "none" ? "Tarkov PVE Overlay" : `Tarkov PVE Overlay (update ${up.version} available)`);
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      ...update,
       { label: `Show / hide panels (${settings.hotkeys.togglePanels})`, click: togglePanels },
       { label: `Price check (${settings.hotkeys.priceCheck})`, click: () => setPriceOpen(true) },
       { label: `Map: off / mini / full (${settings.hotkeys.minimap})`, click: cycleMinimap },
@@ -519,6 +534,7 @@ function startApp() {
   startLogWatcher();
   startScreenshotWatcher();
   applyLoginItem();
+  startUpdates(refreshTrayMenu);
   // First run: open Settings so new players see what's there (and where the overlay lives: the tray).
   if (firstRun && !DEMO) openSettingsWindow();
   if (DEMO) win.webContents.once("did-finish-load", () => setTimeout(startDemo, 300));

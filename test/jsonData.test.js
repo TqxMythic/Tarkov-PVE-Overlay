@@ -76,7 +76,7 @@ assert.equal(best[0].station, "Workbench 1");
 assert.equal(best[0].profit, 400000 - 2 * 8000, "tool isn't counted, wires bought from the trader");
 
 const B = J.buildBarters([{ id: "b1", trader: "p1", taskUnlock: "q1", minTraderLevel: 3, requiredItems: [{ item: "wires", count: 1 }], offeredItem: { item: "ammo", count: 30 } }], T);
-assert.deepEqual(B[0], { trader: "Prapor", level: 3, taskUnlock: "q1", required: [{ id: "wires", count: 1 }], offered: { id: "ammo", count: 30 } });
+assert.deepEqual(B[0], { id: "b1", trader: "Prapor", level: 3, taskUnlock: "q1", required: [{ id: "wires", count: 1 }], offered: { id: "ammo", count: 30 } });
 
 const hits = J.searchItems(I, "m855");
 assert.equal(hits[0].id, "ammo");
