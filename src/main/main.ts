@@ -6,7 +6,7 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from "electron";
 import { join } from "node:path";
 import { DEFAULT_SETTINGS, firstRun, loadSettings, normalize, settingsPath, writeSettings } from "./settings";
-import { searchPrices } from "./tarkovApi";
+import { buildAmmoChart, searchPrices } from "./tarkovApi";
 import { LogWatcher } from "./logWatcher";
 import { ScreenshotWatcher } from "./screenshotWatcher";
 import { getMapAssets } from "./mapAssets";
@@ -36,6 +36,7 @@ let progress: Progress;
 let betweenVisible = false;
 let betweenTimer: NodeJS.Timeout | null = null;
 let questsOpen = false;
+let ammoOpen = false;
 /** Quests started before this (old logs read at startup) are never auto-tracked. */
 const startedAt = Date.now();
 
@@ -103,6 +104,7 @@ function togglePanels() {
 function setPriceOpen(open: boolean) {
   if (!win) return;
   if (open && questsOpen) setQuestPickerOpen(false);
+  if (open && ammoOpen) setAmmoOpen(false);
   priceOpen = open;
   if (open && !panelsVisible) {
     panelsVisible = true;
@@ -119,6 +121,7 @@ function setPriceOpen(open: boolean) {
 function setQuestPickerOpen(open: boolean) {
   if (!win) return;
   if (open && priceOpen) setPriceOpen(false);
+  if (open && ammoOpen) setAmmoOpen(false);
   questsOpen = open;
   if (open && !panelsVisible) {
     panelsVisible = true;
@@ -128,6 +131,22 @@ function setQuestPickerOpen(open: boolean) {
   if (open) win.focus();
   else win.blur();
   win.webContents.send("quests:picker", open);
+}
+
+/** The ammo chart takes keyboard and mouse input like the quest picker; Esc gives it back. */
+function setAmmoOpen(open: boolean) {
+  if (!win) return;
+  if (open && priceOpen) setPriceOpen(false);
+  if (open && questsOpen) setQuestPickerOpen(false);
+  ammoOpen = open;
+  if (open && !panelsVisible) {
+    panelsVisible = true;
+    win.webContents.send("overlay:toggle-panels", true);
+  }
+  setClickThrough(win, !open);
+  if (open) win.focus();
+  else win.blur();
+  win.webContents.send("ammo:open", open);
 }
 
 let questsTimer: NodeJS.Timeout | null = null;
@@ -223,6 +242,7 @@ const HOTKEY_NAMES: Record<keyof Hotkeys, string> = {
   between: "Between-raid panels",
   quests: "Quest picker",
   settings: "Settings",
+  ammo: "Ammo chart",
 };
 
 /**
@@ -239,6 +259,7 @@ function registerHotkeys(fallback?: Hotkeys): string[] {
     between: () => setBetweenVisible(!betweenVisible),
     quests: () => setQuestPickerOpen(!questsOpen),
     settings: toggleSettingsWindow,
+    ammo: () => setAmmoOpen(!ammoOpen),
   };
   const used = new Set<string>();
   for (const k of Object.keys(actions) as (keyof Hotkeys)[]) {
@@ -325,6 +346,7 @@ function refreshTrayMenu() {
       { label: `Map: off / mini / full (${settings.hotkeys.minimap})`, click: cycleMinimap },
       { label: `Between-raid panels (${settings.hotkeys.between})`, click: () => setBetweenVisible(!betweenVisible) },
       { label: `Quest picker (${settings.hotkeys.quests})`, click: () => setQuestPickerOpen(true) },
+      { label: `Ammo chart (${settings.hotkeys.ammo})`, click: () => setAmmoOpen(true) },
       { type: "separator" },
       { label: `Settings… (${settings.hotkeys.settings})`, click: openSettingsWindow },
       { label: "Reload settings file", click: reloadSettings },
@@ -487,6 +509,8 @@ ipcMain.handle("quests:step", (_e, id: unknown, on: unknown) => {
   if (isId(id) && progress.setStepDone(currentGameMode(), id, on === true)) questsChanged();
 });
 ipcMain.on("quest-picker:close", () => setQuestPickerOpen(false));
+ipcMain.on("ammo:close", () => setAmmoOpen(false));
+ipcMain.handle("ammo:get", () => buildAmmoChart(currentGameMode(), DEMO));
 ipcMain.on("overlay:open-settings", (e) => {
   if (e.sender !== win?.webContents) return;
   setQuestPickerOpen(false);

@@ -15,6 +15,8 @@ export interface Hotkeys {
   /** Open the quest picker: search quests, track them and tick off steps (takes input until Esc). */
   quests: string;
   settings: string;
+  /** Open the ammo chart (takes input until Esc). */
+  ammo: string;
 }
 
 export type MinimapMode = "off" | "mini" | "full";
@@ -230,6 +232,9 @@ export interface OverlayBridge {
   setFavorite(taskId: string, favorite: boolean): Promise<void>;
   setStepDone(stepId: string, done: boolean): Promise<void>;
   closeQuestPicker(): void;
+  getAmmoChart(): Promise<AmmoChart>;
+  closeAmmoChart(): void;
+  onAmmoChart(cb: (open: boolean) => void): void;
   openSettings(): void;
   onQuestPicker(cb: (open: boolean) => void): void;
   /** Tracking or ticks changed (here or from the logs). */
@@ -366,4 +371,29 @@ export interface SettingsBridge {
 export interface UnlockBridge {
   submit(code: string): Promise<{ ok: true } | { ok: false; error: string }>;
   quit(): void;
+}
+
+/** One round in the ammo chart. */
+export interface AmmoRow {
+  id: string;
+  name: string;
+  fullName: string;
+  caliber: string;
+  /** Per pellet. */
+  damage: number;
+  pellets: number;
+  pen: number;
+  armorDamage: number;
+  /** Percent. */
+  frag: number;
+  speed: number | null;
+  tracer: boolean;
+  /** Cheapest buy price (trader or flea), roubles. */
+  price: number | null;
+}
+
+export interface AmmoChart {
+  mode: GameMode;
+  rounds: AmmoRow[];
+  error: string | null;
 }

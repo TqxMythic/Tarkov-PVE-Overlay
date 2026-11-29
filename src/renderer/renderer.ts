@@ -147,6 +147,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!pricePanel.hidden) window.overlay.closePriceCheck();
   if (!$("qpick").hidden) window.overlay.closeQuestPicker();
+  if (!$("ammo").hidden) window.overlay.closeAmmoChart();
 });
 
 window.overlay.onPriceCheck((open) => {
@@ -635,6 +636,7 @@ function applySettings(s: Settings) {
   $("hk-quests").textContent = s.hotkeys.quests;
   $("hk-quests2").textContent = s.hotkeys.quests;
   $("hk-settings").textContent = s.hotkeys.settings;
+  $("hk-ammo").textContent = s.hotkeys.ammo;
   $("clock").hidden = !s.show.clock;
   if (!s.show.banner) $("banner").hidden = true;
   $("mini").classList.toggle("square", s.minimap.shape === "square");
@@ -704,7 +706,7 @@ function questBlock(q: QuestInfo, map: string | null, maxSteps = 8): string {
 function renderTracker() {
   const el = $("tracker");
   const tracked = trackedQuests();
-  const blocked = pickerOpen || !pricePanel.hidden || betweenOpen || currentSettings?.show.tracker === false;
+  const blocked = pickerOpen || !$("ammo").hidden || !pricePanel.hidden || betweenOpen || currentSettings?.show.tracker === false;
   if (blocked || !tracked.length) {
     el.hidden = true;
     return;
@@ -884,3 +886,102 @@ void loadQuests().then(() => {
 });
 
 $("qp-settings").addEventListener("click", () => window.overlay.openSettings());
+
+// ---- Ammo chart (F11) --------------------------------------------------------------------------
+let ammoData: AmmoChart | null = null;
+let ammoCal: string | null = null;
+let ammoSort: { key: keyof AmmoRow | "total"; dir: 1 | -1 } = { key: "pen", dir: -1 };
+const aq = $<HTMLInputElement>("aq");
+
+/** 0–6: how well a round goes through armor of this class (pen vs. class × 10). */
+function armorScore(pen: number, cls: number): number {
+  const d = pen - cls * 10;
+  return d >= 10 ? 6 : d >= 5 ? 5 : d >= 0 ? 4 : d >= -5 ? 3 : d >= -10 ? 2 : d >= -15 ? 1 : 0;
+}
+
+const AMMO_COLS: { key: keyof AmmoRow | "total"; label: string; title?: string }[] = [
+  { key: "name", label: "Round" },
+  { key: "total", label: "Dmg", title: "Damage (pellets × damage for shot)" },
+  { key: "pen", label: "Pen", title: "Penetration" },
+  { key: "armorDamage", label: "Armor dmg", title: "Armor damage %" },
+  { key: "frag", label: "Frag", title: "Fragmentation chance" },
+  { key: "speed", label: "m/s", title: "Muzzle velocity" },
+  { key: "price", label: "Price", title: "Cheapest buy price" },
+];
+
+function renderAmmo() {
+  if ($("ammo").hidden) return;
+  const all = ammoData?.rounds ?? [];
+  const words = aq.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const cals = [...new Set(all.map((r) => r.caliber))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  if (!ammoCal || !cals.includes(ammoCal)) ammoCal = cals.includes("5.56x45") ? "5.56x45" : cals[0] ?? null;
+  const hit = (r: AmmoRow) => words.every((w) => `${r.name} ${r.fullName} ${r.caliber}`.toLowerCase().includes(w));
+  const rows = (words.length ? all.filter(hit) : all.filter((r) => r.caliber === ammoCal)).slice();
+  const val = (r: AmmoRow) => (ammoSort.key === "total" ? r.damage * r.pellets : (r[ammoSort.key] as number | string | null));
+  rows.sort((a, b) => {
+    const x = val(a), y = val(b);
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return (typeof x === "string" ? x.localeCompare(String(y)) : (x as number) - (y as number)) * ammoSort.dir;
+  });
+  const counts = new Map<string, number>();
+  for (const r of words.length ? all.filter(hit) : all) counts.set(r.caliber, (counts.get(r.caliber) ?? 0) + 1);
+  $("am-cals").innerHTML = cals
+    .filter((c) => !words.length || counts.has(c))
+    .map((c) => `<button class="am-cal${!words.length && c === ammoCal ? " sel" : ""}" data-cal="${esc(c)}">${esc(c)}<span class="sub">${counts.get(c) ?? 0}</span></button>`)
+    .join("");
+  $("am-head").innerHTML =
+    AMMO_COLS.map((c) => `<th data-sort="${c.key}"${c.title ? ` title="${esc(c.title)}"` : ""}${ammoSort.key === c.key ? ` class="on"` : ""}>${esc(c.label)}${ammoSort.key === c.key ? (ammoSort.dir < 0 ? " ▾" : " ▴") : ""}</th>`).join("") +
+    [1, 2, 3, 4, 5, 6].map((c) => `<th class="ac" title="Armor class ${c}">${c}</th>`).join("");
+  $("am-rows").innerHTML = rows.length
+    ? rows
+        .map(
+          (r) => `<tr><td><span class="name">${esc(r.name)}</span>${r.tracer ? ` <span class="sub">tracer</span>` : ""}${words.length ? ` <span class="sub">${esc(r.caliber)}</span>` : ""}</td>
+            <td class="num">${r.pellets > 1 ? `${r.pellets}×${r.damage}` : r.damage}</td><td class="num">${r.pen}</td><td class="num">${r.armorDamage}</td>
+            <td class="num">${r.frag}%</td><td class="num">${r.speed ?? "—"}</td><td class="num">${r.price ? rub(r.price) : "—"}</td>
+            ${[1, 2, 3, 4, 5, 6].map((c) => { const s = armorScore(r.pen, c); return `<td class="ac s${s}">${s}</td>`; }).join("")}</tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="13" class="msg">${!ammoData ? "Loading ammo…" : ammoData.error && !all.length ? `Couldn't load ammo: ${esc(ammoData.error)}` : "No rounds match."}</td></tr>`;
+  $("am-mode").textContent = ammoData ? (ammoData.mode === "pve" ? "PVE prices" : "PVP prices") : "";
+  $("am-count").textContent = words.length ? `${rows.length} rounds` : `${rows.length} rounds · ${cals.length} calibers`;
+}
+
+$("am-cals").addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-cal]");
+  if (!b) return;
+  ammoCal = b.dataset.cal ?? null;
+  aq.value = "";
+  renderAmmo();
+  aq.focus();
+});
+$("am-head").addEventListener("click", (e) => {
+  const th = (e.target as HTMLElement).closest<HTMLElement>("[data-sort]");
+  if (!th) return;
+  const key = th.dataset.sort as typeof ammoSort.key;
+  ammoSort = ammoSort.key === key ? { key, dir: (ammoSort.dir * -1) as 1 | -1 } : { key, dir: key === "name" || key === "price" ? 1 : -1 };
+  renderAmmo();
+  aq.focus();
+});
+aq.addEventListener("input", renderAmmo);
+aq.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  e.preventDefault();
+  const cals = [...new Set((ammoData?.rounds ?? []).map((r) => r.caliber))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const i = ammoCal ? cals.indexOf(ammoCal) : -1;
+  ammoCal = cals[(i + (e.key === "ArrowDown" ? 1 : -1) + cals.length) % cals.length] ?? null;
+  aq.value = "";
+  renderAmmo();
+  $("am-cals").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+});
+
+window.overlay.onAmmoChart(async (open) => {
+  $("ammo").hidden = !open;
+  renderTracker();
+  if (!open) return;
+  aq.focus();
+  aq.select();
+  renderAmmo();
+  ammoData = await window.overlay.getAmmoChart();
+  renderAmmo();
+});

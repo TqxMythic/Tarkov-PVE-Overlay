@@ -1,6 +1,6 @@
 // PVE price lookups from tarkov.dev's public JSON data (no key needed).
 // This is public web data only: nothing here touches the game process, its memory or its files.
-import type { AmmoStats, BarterOffer, GameMode, PriceItem, PriceSearchResult } from "../shared/types";
+import type { AmmoChart, AmmoRow, AmmoStats, BarterOffer, GameMode, PriceItem, PriceSearchResult } from "../shared/types";
 import { searchItems, type CompactBarter, type IndexedItem, type ItemIndex } from "./jsonData";
 import { buyCost, getAmmo, getBarters, getItems, getTasks, sellValue, type AmmoInfo, type TaskInfo } from "./tarkovData";
 
@@ -249,4 +249,37 @@ function demoItems(q: string): PriceItem[] {
   );
   for (const i of items) if (i.ammo) i.ammo.sameCaliber = sameCaliber(demoAmmo, i.ammo.caliber, i.id);
   return items;
+}
+
+/** Every round for the ammo chart, best penetration first within each caliber. */
+export function toAmmoRows(all: AmmoInfo[]): AmmoRow[] {
+  return all
+    .filter((a) => a?.item && a.caliber)
+    .map((a) => ({
+      id: a.item.id,
+      name: a.item.shortName || a.item.name,
+      fullName: a.item.name,
+      caliber: caliberName(a.caliber),
+      damage: a.damage,
+      pellets: Math.max(1, a.projectileCount ?? 1),
+      pen: a.penetrationPower,
+      armorDamage: a.armorDamage,
+      frag: Math.round((a.fragmentationChance ?? 0) * 100),
+      speed: a.initialSpeed ? Math.round(a.initialSpeed) : null,
+      tracer: !!a.tracer,
+      price: buyCost({ ...a.item, sellFor: null }),
+    }))
+    .sort((x, y) => x.caliber.localeCompare(y.caliber) || y.pen - x.pen || y.damage - x.damage);
+}
+
+export async function buildAmmoChart(mode: GameMode, demo = false): Promise<AmmoChart> {
+  if (demo) {
+    const rows = [["M995", 53, 42], ["M855A1", 44, 49], ["M856A1", 37, 52], ["M855", 31, 54], ["Warmageddon", 3, 88]].map(
+      ([n, pen, dmg]) => ({ caliber: "Caliber556x45NATO", damage: dmg, penetrationPower: pen, armorDamage: 50, projectileCount: 1, fragmentationChance: 0.2, initialSpeed: 900,
+        item: { id: String(n), name: String(n), shortName: String(n), avg24hPrice: 1000, lastLowPrice: 1000, buyFor: [] } }) as AmmoInfo,
+    );
+    return { mode, rounds: toAmmoRows(rows), error: null };
+  }
+  const res = await getAmmo(mode);
+  return { mode, rounds: toAmmoRows(res.value ?? []), error: res.error };
 }

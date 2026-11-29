@@ -210,6 +210,9 @@ export interface AmmoInfo {
   penetrationPower: number;
   armorDamage: number;
   projectileCount: number | null;
+  fragmentationChance?: number;
+  initialSpeed?: number | null;
+  tracer?: boolean;
   item: { id: string; name: string; shortName: string; avg24hPrice: number | null; lastLowPrice: number | null; buyFor?: { priceRUB: number | null }[] | null };
 }
 

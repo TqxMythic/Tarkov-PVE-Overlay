@@ -13,6 +13,8 @@ Right now it does six things:
 - **Between-raid panels** (`F8`, and by themselves when a raid ends): your tracked and active quests, the
   found-in-raid items they need, what to build next in your hideout, the most profitable crafts you can run,
   today's flea sales, and your last raid.
+- **Ammo chart** (`F11`): every round by caliber with damage, penetration, armor damage, frag, speed and
+  price, and a 0–6 score for how well it goes through each armor class. Search, or click a column to sort.
 - **Quest tracker** (`F9` to pick quests): the steps of the quests you track, with the keys you need, in a
   panel at the top left. In raid it narrows to the map you're on.
 - **Price check** (`F5`): type an item name and get the PVE flea 24h average, price per slot, best trader,

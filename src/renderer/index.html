@@ -19,6 +19,17 @@
       <div class="foot"><span id="tr-note"></span><span><span class="key" id="hk-quests">F9</span> pick</span></div>
     </section>
 
+    <!-- Ammo chart (F11): every round by caliber -->
+    <section class="p ammo" id="ammo" hidden aria-label="Ammo chart">
+      <div class="ph"><b>Ammo chart</b><span><span class="sub" id="am-mode"></span> <span class="key" id="hk-ammo">F11</span> · <span class="key">Esc</span> close</span></div>
+      <input class="search" id="aq" type="text" placeholder="Search a round or caliber (m855, 7.62x39, slug…)" autocomplete="off" spellcheck="false">
+      <div class="am-cols">
+        <div class="am-cals" id="am-cals" role="listbox" aria-label="Calibers"></div>
+        <div class="am-table"><table><thead><tr id="am-head"></tr></thead><tbody id="am-rows"></tbody></table></div>
+      </div>
+      <div class="foot"><span>Armor 1–6: how well it goes through that armor class (6 = easily, 0 = barely) · click a column to sort</span><span id="am-count"></span></div>
+    </section>
+
     <!-- Quest picker (F9): search quests, track them, tick off steps -->
     <section class="p qpick" id="qpick" hidden aria-label="Quest picker">
       <div class="ph"><b>Quests</b><span><button type="button" class="qp-settings" id="qp-settings" title="Open Settings">⚙ Settings <span class="key" id="hk-settings">F10</span></button> <span class="key" id="hk-quests2">F9</span> · <span class="key">Esc</span> close</span></div>

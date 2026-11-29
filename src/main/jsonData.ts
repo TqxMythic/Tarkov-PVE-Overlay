@@ -255,6 +255,9 @@ export function buildAmmo(items: ItemIndex): AmmoInfo[] {
       penetrationPower: i.properties!.penetrationPower,
       armorDamage: i.properties!.armorDamage,
       projectileCount: i.properties!.projectileCount,
+      fragmentationChance: i.properties!.fragmentationChance,
+      initialSpeed: i.properties!.initialSpeed,
+      tracer: i.properties!.tracer,
       item: { id: i.id, name: i.name, shortName: i.shortName, avg24hPrice: i.avg24hPrice, lastLowPrice: i.lastLowPrice, buyFor: i.buyFor },
     }));
 }

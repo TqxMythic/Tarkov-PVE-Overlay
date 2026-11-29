@@ -4,7 +4,7 @@ const assert = require("assert");
 const J = require("../dist/main/jsonData.js");
 const { toQuest } = require("../dist/main/quests.js");
 const { bestCrafts, hideoutPlan } = require("../dist/main/between.js");
-const { toPriceItem, withExtras } = require("../dist/main/tarkovApi.js");
+const { toPriceItem, withExtras, toAmmoRows } = require("../dist/main/tarkovApi.js");
 
 const traders = { p1: { id: "p1", name: "p1 Nickname", normalizedName: "prapor" }, t1: { id: "t1", name: "t1 Nickname", normalizedName: "therapist" } };
 const T = J.buildTraders(traders, { "p1 Nickname": "Prapor", "t1 Nickname": "Therapist" });
@@ -92,5 +92,7 @@ const gp = toPriceItem(withExtras(I.gpu, I, B, Q));
 assert.deepEqual(gp.questNames, ["Health Care Privacy - Part 2"]);
 assert.equal(gp.bestTrader.name, "Therapist");
 assert.equal(J.buildAmmo(I).length, 1);
+const rows = toAmmoRows(J.buildAmmo(I));
+assert.deepEqual(rows[0], { id: "ammo", name: "M855A1", fullName: "5.56x45mm M855A1", caliber: "5.56x45", damage: 49, pellets: 1, pen: 44, armorDamage: 47, frag: 44, speed: 945, tracer: false, price: 1000 });
 
 console.log("jsonData: tarkov.dev JSON files build every panel's data");

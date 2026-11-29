@@ -212,3 +212,25 @@ main[hidden], [hidden] { display: none !important; }
   border-radius: calc(var(--u) * 3); padding: calc(var(--u) * 1) calc(var(--u) * 4); margin-right: calc(var(--u) * 4); cursor: pointer;
 }
 .qp-settings:hover { background: rgba(255, 255, 255, 0.12); }
+
+/* Ammo chart (F11) */
+.ammo { left: 50%; top: 13%; transform: translateX(-50%); width: min(76%, calc(var(--u) * 1180)); }
+.am-cols { display: grid; grid-template-columns: calc(var(--u) * 150) 1fr; border-top: 1px solid rgba(168, 160, 130, .22); height: 62vh; }
+.am-cals { overflow-y: auto; border-right: 1px solid rgba(168, 160, 130, .22); }
+.am-cal { display: flex; justify-content: space-between; width: 100%; font: inherit; font-size: calc(var(--u) * 14); color: var(--bone);
+  background: none; border: 0; padding: calc(var(--u) * 4) calc(var(--u) * 10); cursor: pointer; text-align: left; }
+.am-cal:hover { background: rgba(168, 150, 106, .07); }
+.am-cal.sel { background: rgba(168, 150, 106, .16); color: var(--ink); }
+.am-table { overflow: auto; }
+.am-table table { width: 100%; border-collapse: collapse; font-size: calc(var(--u) * 14); }
+.am-table th { position: sticky; top: 0; background: rgba(14, 15, 13, .96); color: var(--tan); font-weight: 600; text-align: right;
+  padding: calc(var(--u) * 5) calc(var(--u) * 8); cursor: pointer; white-space: nowrap; text-transform: uppercase; font-size: calc(var(--u) * 12); letter-spacing: .04em; }
+.am-table th:first-child, .am-table td:first-child { text-align: left; }
+.am-table th.on { color: var(--ink); }
+.am-table th.ac { cursor: default; text-align: center; width: calc(var(--u) * 26); }
+.am-table td { padding: calc(var(--u) * 4) calc(var(--u) * 8); border-top: 1px solid rgba(168, 160, 130, .1); text-align: right; white-space: nowrap; }
+.am-table td.num { font-variant-numeric: tabular-nums; }
+.am-table td.ac { text-align: center; padding: calc(var(--u) * 4) 0; font-weight: 700; color: #0e0f0d; }
+.am-table td.msg { text-align: left; color: var(--mute); }
+.ac.s0 { background: #6b2a24; color: var(--ink); } .ac.s1 { background: #8a3a2a; color: var(--ink); } .ac.s2 { background: #a8562e; }
+.ac.s3 { background: #b98a3a; } .ac.s4 { background: #a9a24a; } .ac.s5 { background: #7fa556; } .ac.s6 { background: #5c9a5a; }

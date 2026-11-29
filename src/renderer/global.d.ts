@@ -16,3 +16,5 @@ type QuestInfo = import("../shared/types").QuestInfo;
 type QuestStep = import("../shared/types").QuestStep;
 type AmmoStats = import("../shared/types").AmmoStats;
 type BarterOffer = import("../shared/types").BarterOffer;
+type AmmoChart = import("../shared/types").AmmoChart;
+type AmmoRow = import("../shared/types").AmmoRow;
