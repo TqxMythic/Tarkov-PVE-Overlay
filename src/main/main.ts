@@ -222,6 +222,7 @@ const HOTKEY_NAMES: Record<keyof Hotkeys, string> = {
   minimap: "Map",
   between: "Between-raid panels",
   quests: "Quest picker",
+  settings: "Settings",
 };
 
 /**
@@ -237,6 +238,7 @@ function registerHotkeys(fallback?: Hotkeys): string[] {
     minimap: onMapKey,
     between: () => setBetweenVisible(!betweenVisible),
     quests: () => setQuestPickerOpen(!questsOpen),
+    settings: toggleSettingsWindow,
   };
   const used = new Set<string>();
   for (const k of Object.keys(actions) as (keyof Hotkeys)[]) {
@@ -324,7 +326,7 @@ function refreshTrayMenu() {
       { label: `Between-raid panels (${settings.hotkeys.between})`, click: () => setBetweenVisible(!betweenVisible) },
       { label: `Quest picker (${settings.hotkeys.quests})`, click: () => setQuestPickerOpen(true) },
       { type: "separator" },
-      { label: "Settings…", click: openSettingsWindow },
+      { label: `Settings… (${settings.hotkeys.settings})`, click: openSettingsWindow },
       { label: "Reload settings file", click: reloadSettings },
       { type: "separator" },
       { label: "Quit", click: () => app.quit() },
@@ -368,6 +370,12 @@ function applySettings(next: Settings): SaveResult {
 }
 
 /** A normal window with every option, styled like the overlay. Changes apply live. */
+/** The Settings hotkey: opens Settings, or closes it if it's already in front. */
+function toggleSettingsWindow() {
+  if (settingsWin && !settingsWin.isDestroyed() && settingsWin.isVisible() && settingsWin.isFocused()) settingsWin.close();
+  else openSettingsWindow();
+}
+
 function openSettingsWindow() {
   if (settingsWin && !settingsWin.isDestroyed()) {
     settingsWin.show();
@@ -476,6 +484,11 @@ ipcMain.handle("quests:step", (_e, id: unknown, on: unknown) => {
   if (isId(id) && progress.setStepDone(currentGameMode(), id, on === true)) questsChanged();
 });
 ipcMain.on("quest-picker:close", () => setQuestPickerOpen(false));
+ipcMain.on("overlay:open-settings", (e) => {
+  if (e.sender !== win?.webContents) return;
+  setQuestPickerOpen(false);
+  openSettingsWindow();
+});
 
 let unlockWin: BrowserWindow | null = null;
 let started = false;

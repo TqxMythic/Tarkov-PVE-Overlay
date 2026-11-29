@@ -204,3 +204,9 @@ main[hidden], [hidden] { display: none !important; }
 .barter { padding: calc(var(--u) * 3) 0; }
 .barter .row { padding: 0; }
 .barter .items { color: #b5b09f; font-size: calc(var(--u) * 13); }
+
+.qp-settings {
+  font: inherit; color: inherit; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: calc(var(--u) * 3); padding: calc(var(--u) * 1) calc(var(--u) * 4); margin-right: calc(var(--u) * 4); cursor: pointer;
+}
+.qp-settings:hover { background: rgba(255, 255, 255, 0.12); }

@@ -24,6 +24,23 @@ assert.equal(p.state.phase, 'idle'); assert.equal(p.state.mapName, null);
 p.line(L('42:00.000', 'Session mode: Regular')); assert.equal(p.state.sessionMode, 'regular');
 assert.equal(parseTimestamp('garbage'), null);
 assert.equal(p.line('not a log line'), false);
+// PVE raid end: the client posts the raid result to the backend (no UserMatchOver push).
+{
+  const r = new RaidParser();
+  const B = (t, url) => `2026-11-28 16:${t} -06:00|0.16.0.1.40000|Info|backend|---> Request HTTPS, id [42]: URL: https://prod-01.escapefromtarkov.com${url}, crc: .`;
+  r.line(L('00:00.000', 'GameStarted').replace('14:', '16:'));
+  assert.equal(r.state.phase, 'in-raid');
+  r.line(B('20:00.000', '/client/game/profile/items/moving'));
+  assert.equal(r.state.phase, 'in-raid');
+  r.line(B('25:00.000', '/client/match/local/end'));
+  assert.equal(r.state.phase, 'ended', 'PVE raid end from the backend log');
+  assert.equal(r.state.endedAt - r.state.startedAt, 25 * 60 * 1000);
+  // An old end line read after a newer raid started doesn't end that raid.
+  const r2 = new RaidParser();
+  r2.line(L('00:00.000', 'GameStarted').replace('14:', '17:'));
+  r2.line(B('25:00.000', '/client/match/local/end'));
+  assert.equal(r2.state.phase, 'in-raid');
+}
 console.log('parser: all assertions passed');
 
 // ---- Quest and flea events from notifications logs (JSON payload follows the log line)

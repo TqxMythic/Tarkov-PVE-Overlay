@@ -14,6 +14,8 @@ import type { LogEvent, RaidPhase, RaidState, SessionMode } from "../shared/type
 import { logIdToMapKey } from "./mapData";
 
 const POLL_MS = 1000;
+/** Backend calls the client makes when a raid is over (PVE "local" raids and offline raids). */
+const RAID_END_REQUESTS = ["/client/match/local/end", "/client/match/offline/end"];
 const RESCAN_FOLDER_MS = 10_000;
 /** A raid "in progress" older than this at startup is treated as stale. */
 const STALE_RAID_MS = 3 * 3600_000;
@@ -163,9 +165,15 @@ export class RaidParser {
       s.startedAt = at;
     } else if (raw.includes("application|Network game matching aborted") || raw.includes("application|Network game matching cancelled")) {
       this.reset("idle");
-    } else if (raw.includes("Got notification | UserMatchOver")) {
-      s.phase = "ended";
-      s.endedAt = at;
+    } else if (raw.includes("Got notification | UserMatchOver") || RAID_END_REQUESTS.some((u) => raw.includes(u))) {
+      // PVP raids end with a UserMatchOver push; PVE raids are hosted on your PC, so the end only
+      // shows as the client reporting the result to the backend. Logs are read file by file at
+      // startup, so ignore an end that's older than the raid we're in.
+      const live = s.phase === "in-raid" || s.phase === "starting" || s.phase === "matching";
+      if (live && (!s.startedAt || at >= s.startedAt)) {
+        s.phase = "ended";
+        s.endedAt = at;
+      }
     }
 
     const changed = JSON.stringify(s) !== before;
@@ -432,7 +440,7 @@ async function findLogFiles(folder: string, depth = 0): Promise<string[]> {
   for (const e of entries) {
     const p = join(folder, e.name);
     if (e.isDirectory() && depth < 2) out.push(...(await findLogFiles(p, depth + 1)));
-    else if (/(application|notifications)(_\d+)?\.log$/.test(e.name)) out.push(p);
+    else if (/(application|notifications|backend)(_\d+)?\.log$/.test(e.name)) out.push(p);
   }
   return out;
 }

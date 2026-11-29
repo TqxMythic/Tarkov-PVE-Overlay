@@ -634,6 +634,7 @@ function applySettings(s: Settings) {
   $("hk-between").textContent = s.hotkeys.between;
   $("hk-quests").textContent = s.hotkeys.quests;
   $("hk-quests2").textContent = s.hotkeys.quests;
+  $("hk-settings").textContent = s.hotkeys.settings;
   $("clock").hidden = !s.show.clock;
   if (!s.show.banner) $("banner").hidden = true;
   $("mini").classList.toggle("square", s.minimap.shape === "square");
@@ -867,3 +868,5 @@ void loadQuests().then(() => {
   renderTracker();
   renderMap();
 });
+
+$("qp-settings").addEventListener("click", () => window.overlay.openSettings());

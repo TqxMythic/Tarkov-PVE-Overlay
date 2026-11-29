@@ -14,6 +14,7 @@ export interface Hotkeys {
   between: string;
   /** Open the quest picker: search quests, track them and tick off steps (takes input until Esc). */
   quests: string;
+  settings: string;
 }
 
 export type MinimapMode = "off" | "mini" | "full";
@@ -228,6 +229,7 @@ export interface OverlayBridge {
   setTracked(taskId: string, tracked: boolean): Promise<void>;
   setStepDone(stepId: string, done: boolean): Promise<void>;
   closeQuestPicker(): void;
+  openSettings(): void;
   onQuestPicker(cb: (open: boolean) => void): void;
   /** Tracking or ticks changed (here or from the logs). */
   onQuestsChanged(cb: () => void): void;

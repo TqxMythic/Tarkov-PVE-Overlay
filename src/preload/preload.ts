@@ -22,6 +22,7 @@ const bridge: OverlayBridge = {
   setTracked: (id, on) => ipcRenderer.invoke("quests:track", id, on),
   setStepDone: (id, on) => ipcRenderer.invoke("quests:step", id, on),
   closeQuestPicker: () => ipcRenderer.send("quest-picker:close"),
+  openSettings: () => ipcRenderer.send("overlay:open-settings"),
   onQuestPicker: (cb) => ipcRenderer.on("quests:picker", (_e, open: boolean) => cb(open)),
   onQuestsChanged: (cb) => ipcRenderer.on("quests:changed", () => cb()),
 };
