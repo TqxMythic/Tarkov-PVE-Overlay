@@ -1,45 +1,45 @@
 // Temporary: map out json.tarkov.dev's files so the overlay can move off the GraphQL API.
 const base = "https://json.tarkov.dev";
-const show = (v, depth = 0) => {
-  if (Array.isArray(v)) return `[${v.length}] ${v.length ? show(v[0], depth + 1) : ""}`;
-  if (v && typeof v === "object") {
-    if (depth > 3) return "{…}";
-    return "{ " + Object.entries(v).slice(0, 40).map(([k, x]) => `${k}: ${show(x, depth + 1)}`).join(", ") + " }";
-  }
-  return JSON.stringify(v)?.slice(0, 60);
-};
-for (const path of ["", "/pve", "/regular"]) {
-  const r = await fetch(base + path + "/");
-  console.log(`INDEX ${path}/ HTTP ${r.status} ${(await r.text()).slice(0, 1500).replace(/\s+/g, " ")}`);
-}
-const files = ["items", "items_en", "tasks", "tasks_en", "hideout", "hideout_en", "crafts", "barters", "maps", "maps_en", "traders", "traders_en", "itemCategories", "handbook", "status", "prices", "itemPrices", "ammo", "questItems", "questItems_en", "lootContainers", "summary"];
-for (const f of files) {
-  const r = await fetch(`${base}/pve/${f}`);
-  const text = await r.text();
-  console.log(`\nFILE pve/${f} HTTP ${r.status} ${text.length} bytes ${r.headers.get("content-type")}`);
-  if (!r.ok) { console.log("  " + text.slice(0, 200)); continue; }
-  let j; try { j = JSON.parse(text); } catch { console.log("  not json: " + text.slice(0, 200)); continue; }
-  if (Array.isArray(j)) console.log("  array " + show(j));
-  else for (const [k, v] of Object.entries(j)) {
-    if (Array.isArray(v)) {
-      console.log(`  ${k}: [${v.length}]`);
-      // print two full samples, and for tasks a sample with zones/possibleLocations
-      for (const s of v.slice(0, 1)) console.log("    sample: " + JSON.stringify(s).slice(0, 2500));
-      if (f === "tasks") {
-        const z = v.find((t) => JSON.stringify(t).includes("possibleLocations"));
-        if (z) console.log("    withLocations: " + JSON.stringify(z).slice(0, 3000));
-        const k2 = v.find((t) => JSON.stringify(t).includes("requiredKeys\":[["));
-        if (k2) console.log("    withKeys: " + JSON.stringify(k2).slice(0, 2500));
-      }
-      if (f === "items") {
-        const a = v.find((t) => t?.properties?.propertiesType === "ItemPropertiesAmmo");
-        if (a) console.log("    ammo: " + JSON.stringify(a).slice(0, 3000));
-        const g = v.find((t) => t?.id === "5c0e874186f7745dc7616606" || t?.shortName === "GPU");
-        if (g) console.log("    gpu: " + JSON.stringify(g).slice(0, 3000));
-      }
-    } else if (v && typeof v === "object") {
-      const ks = Object.keys(v);
-      console.log(`  ${k}: {${ks.length} keys} first: ${ks.slice(0, 3).join(", ")} → ${JSON.stringify(v[ks[0]]).slice(0, 1500)}`);
-    } else console.log(`  ${k}: ${JSON.stringify(v).slice(0, 200)}`);
-  }
-}
+const get = async (f) => { const r = await fetch(`${base}/pve/${f}`); console.log(`GET ${f} ${r.status} enc=${r.headers.get("content-encoding")} cache=${r.headers.get("cache-control")}`); return r.json(); };
+const out = (label, v, n = 4000) => console.log(`${label}: ${JSON.stringify(v).slice(0, n)}`);
+
+const items = await get("items");
+console.log("items.data keys:", Object.keys(items.data), "translations:", JSON.stringify(items.translations));
+const I = items.data.items;
+const byShort = (s) => Object.values(I).find((i) => i.normalizedName === s);
+out("GPU", byShort("graphics-card"));
+out("M855A1", byShort("556x45mm-m855a1"));
+out("Salewa", byShort("salewa-first-aid-kit"), 6000);
+out("roubles", byShort("roubles"), 1500);
+for (const k of Object.keys(items.data)) if (k !== "items") out(`items.data.${k}`, items.data[k], 600);
+const en = await get("items_en");
+out("items_en sample", Object.fromEntries(Object.entries(en.data).slice(0, 4)));
+
+const tasks = await get("tasks");
+console.log("tasks.data keys:", Object.keys(tasks.data), "translations:", JSON.stringify(tasks.translations));
+const T = Object.values(tasks.data.tasks);
+out("task fields union", [...new Set(T.flatMap((t) => Object.keys(t)))]);
+out("objective types", [...new Set(T.flatMap((t) => t.objectives.map((o) => o.type)))]);
+out("objective fields union", [...new Set(T.flatMap((t) => t.objectives.flatMap((o) => Object.keys(o))))]);
+const find = (pred) => T.find(pred);
+out("task Debut-ish", find((t) => t.objectives.some((o) => o.type === "shoot")), 3000);
+out("task with giveItem", find((t) => t.objectives.some((o) => o.type === "giveItem")), 2500);
+out("task with possibleLocations", find((t) => t.objectives.some((o) => o.possibleLocations?.length)), 3000);
+out("task with requiredKeys", find((t) => t.objectives.some((o) => o.requiredKeys?.length)), 3000);
+out("task with map", find((t) => t.map), 800);
+out("questItems sample", Object.values(tasks.data.questItems ?? {})[0], 600);
+const ten = await get("tasks_en");
+out("tasks_en sample", Object.fromEntries(Object.entries(ten.data).slice(0, 8)));
+
+const hideout = await get("hideout");
+const H = Object.values(hideout.data);
+out("hideout with trader/skill reqs", H.find((h) => h.levels.some((l) => l.traderRequirements?.length && l.skillRequirements?.length)) ?? H[1], 3000);
+out("hideout crafts on station?", Object.keys(H[0]));
+
+const maps = await get("maps");
+console.log("maps.data keys:", Object.keys(maps.data));
+const customs = Object.values(maps.data.maps).find((m) => m.normalizedName === "customs");
+out("customs keys", Object.keys(customs));
+out("customs extracts[0..1]", customs.extracts?.slice(0, 2), 1500);
+const tr = await get("traders");
+out("trader keys", Object.keys(Object.values(tr.data)[0]));
