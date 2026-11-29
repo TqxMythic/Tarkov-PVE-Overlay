@@ -180,6 +180,9 @@ npm run dist             # installer (Start menu + desktop shortcut) and portabl
 npm run dist:portable    # just the portable .exe
 ```
 
+To publish a new version, bump `version` in `package.json`, commit, then push a tag (`git tag v0.1.1`,
+`git push origin v0.1.1`). GitHub Actions builds both .exe files on Windows and attaches them to a new Release.
+
 Both are unsigned, so Windows SmartScreen warns the first time. Signing needs a paid code-signing certificate.
 
 ## Project layout
