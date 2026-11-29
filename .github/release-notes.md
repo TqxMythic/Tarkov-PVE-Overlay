@@ -1,5 +1,7 @@
 Tarkov PVE overlay for Windows.
 
+**New in 0.1.1:** hideout, quests, crafts, prices and extracts load again. tarkov.dev's old data service went down, so the overlay now reads their JSON files instead.
+
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.
 2. Windows may say "Windows protected your PC" because the file isn't code-signed: click **More info → Run anyway**.
