@@ -38,7 +38,7 @@ function spotsOf(o: TaskInfo["objectives"][number]): QuestStep["spots"] {
   return out;
 }
 
-export function toQuest(t: TaskInfo, status: QuestInfo["status"], tracked: boolean, done: Set<string>): QuestInfo {
+export function toQuest(t: TaskInfo, status: QuestInfo["status"], tracked: boolean, done: Set<string>, favorite = false): QuestInfo {
   const steps: QuestStep[] = t.objectives.map((o, i) => {
     const maps = (o.maps ?? []).filter(Boolean);
     const id = o.id || `${t.id}:${i}`;
@@ -69,6 +69,7 @@ export function toQuest(t: TaskInfo, status: QuestInfo["status"], tracked: boole
     mapKeys: uniq(allMaps.map(mapKey)),
     status,
     tracked,
+    favorite,
     steps,
   };
 }
@@ -79,10 +80,12 @@ export async function buildQuests(mode: GameMode, progress: Progress): Promise<Q
   const tasks = res.value ?? [];
   const tracked = new Map(p.tracked.map((id, i) => [id, i]));
   const done = new Set(p.done);
-  const quests = tasks.map((t) => toQuest(t, p.quests[t.id]?.status ?? null, tracked.has(t.id), done));
+  const favorites = new Set(p.favorites);
+  const quests = tasks.map((t) => toQuest(t, p.quests[t.id]?.status ?? null, tracked.has(t.id), done, favorites.has(t.id)));
   const rank = (q: QuestInfo) => (q.tracked ? 0 : q.status === "started" ? 1 : q.status === null ? 2 : 3);
   quests.sort(
     (a, b) =>
+      Number(b.favorite) - Number(a.favorite) ||
       rank(a) - rank(b) ||
       (a.tracked && b.tracked ? tracked.get(a.id)! - tracked.get(b.id)! : 0) ||
       a.name.localeCompare(b.name),

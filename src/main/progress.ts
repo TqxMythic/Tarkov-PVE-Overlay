@@ -28,6 +28,8 @@ interface ModeProgress {
   expired: Expired[];
   /** Quests you picked to track, in the order you picked them. */
   tracked: string[];
+  /** Quests you starred: listed first in the quest picker, but not shown in the tracker unless tracked too. */
+  favorites: string[];
   /** Quest steps (objective ids) you ticked off. */
   done: string[];
   /** Station id → the level you said it's built to (Settings → Hideout). Unset = not entered. */
@@ -41,7 +43,7 @@ interface ProgressFile {
 }
 
 const KEEP_SALES = 500;
-const empty = (): ModeProgress => ({ quests: {}, sales: [], expired: [], tracked: [], done: [], hideout: {} });
+const empty = (): ModeProgress => ({ quests: {}, sales: [], expired: [], tracked: [], favorites: [], done: [], hideout: {} });
 
 export class Progress {
   private data: ProgressFile;
@@ -92,6 +94,10 @@ export class Progress {
             m.tracked = m.tracked.filter((id) => id !== e.taskId);
             changed = true;
           }
+          if (e.status === "finished" && m.favorites.includes(e.taskId)) {
+            m.favorites = m.favorites.filter((id) => id !== e.taskId);
+            changed = true;
+          }
           if (e.status === "started" && opts.autoTrack && e.at > (opts.autoTrackAfter ?? 0) && !m.tracked.includes(e.taskId)) {
             m.tracked.push(e.taskId);
             changed = true;
@@ -118,6 +124,15 @@ export class Progress {
     const has = m.tracked.includes(taskId);
     if (has === on) return false;
     m.tracked = on ? [...m.tracked, taskId] : m.tracked.filter((id) => id !== taskId);
+    this.saveSoon();
+    return true;
+  }
+
+  setFavorite(mode: GameMode, taskId: string, on: boolean): boolean {
+    const m = this.data.modes[mode];
+    const has = m.favorites.includes(taskId);
+    if (has === on) return false;
+    m.favorites = on ? [...m.favorites, taskId] : m.favorites.filter((id) => id !== taskId);
     this.saveSoon();
     return true;
   }
@@ -169,6 +184,7 @@ function clean(raw: any): ModeProgress {
   const m = { ...empty(), ...(raw && typeof raw === "object" ? raw : {}) };
   const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string"))] : []);
   m.tracked = ids(m.tracked);
+  m.favorites = ids(m.favorites);
   m.done = ids(m.done);
   if (!Array.isArray(m.sales)) m.sales = [];
   if (!Array.isArray(m.expired)) m.expired = [];

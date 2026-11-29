@@ -33,7 +33,7 @@ Right now it does six things:
 ## Quest tracker
 
 Press `F9` to open the quest picker. It lists the quests the game logs say you have active; type to search all
-quests by name, trader or map. Use the arrow keys and `Enter` (or click the star) to track or untrack one. The
+quests by name, trader or map. Use the arrow keys and `Enter` to track or untrack one. Click the ☆ to favorite a quest: favorites stay at the top of the list but only show in the tracker if you also track them. The
 right side shows the selected quest's steps, the keys each step needs, its level and whether Kappa needs it.
 Click a step to tick it off once you've done it. `Esc` hands input back to the game.
 

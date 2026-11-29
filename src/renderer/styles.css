@@ -150,7 +150,9 @@ main[hidden], [hidden] { display: none !important; }
 .qi:hover { background: rgba(168, 150, 106, .07); }
 .qi.sel { background: rgba(168, 150, 106, .16); color: var(--ink); }
 .qi .star { color: var(--mute); }
-.qi.on .star { color: var(--tan); }
+.qi.fav .star { color: var(--tan); }
+.qi-tags { display: inline-flex; gap: calc(var(--u) * 3); align-items: baseline; }
+.qi .tag.trk { color: var(--tan); }
 .qi .sub { display: block; }
 .qi .tag { white-space: nowrap; }
 .qp-detail h3 { margin: 0 0 calc(var(--u) * 2); font-size: calc(var(--u) * 20); color: var(--ink); font-weight: 700; }

@@ -1,6 +1,6 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.1.3:** the raid timer stops when a PVE raid ends. F10 opens and closes Settings (change it under Hotkeys), and the quest picker (F9) has a Settings button. Since 0.1.2 the installed version updates itself.
+**New in 0.1.4:** favorite quests. In the quest picker (F9), click ☆ to keep a quest at the top of the list without putting it in the tracker. Track (Enter) is separate and shows the quest's steps on screen. Earlier: F10 opens Settings, the raid timer stops when a PVE raid ends, and the installed version updates itself.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

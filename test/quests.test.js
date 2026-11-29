@@ -55,10 +55,21 @@ p.apply([ev("t2", "started", 500), ev("t3", "started", 5000)], { autoTrack: true
 assert.deepEqual(p.mode("pve").tracked, ["t3"]);
 p.apply([ev("t4", "started", 6000)]);
 assert.deepEqual(p.mode("pve").tracked, ["t3"], "no auto-track when off");
+// Favorites are separate from tracking, and drop off when the quest is finished.
+assert.deepEqual(p.mode("pve").favorites, [], "older file gets an empty favorites list");
+assert.equal(p.setFavorite("pve", "t5", true), true);
+assert.equal(p.setFavorite("pve", "t5", true), false);
+assert.deepEqual(p.mode("pve").tracked, ["t3"], "favoriting doesn't track");
+p.apply([ev("t5", "failed", 7000)]);
+assert.deepEqual(p.mode("pve").favorites, ["t5"], "a failed quest stays favorited");
+p.apply([ev("t5", "finished", 8000)]);
+assert.deepEqual(p.mode("pve").favorites, []);
+p.setFavorite("pve", "t6", true);
 p.flush();
 const saved = JSON.parse(fs.readFileSync(file, "utf8"));
 assert.deepEqual(saved.modes.pve.tracked, ["t3"]);
 assert.deepEqual(saved.modes.pve.done, ["o1"]);
+assert.deepEqual(saved.modes.pve.favorites, ["t6"]);
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("quest tracking: all assertions passed");
 {

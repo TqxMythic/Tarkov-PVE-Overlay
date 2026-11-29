@@ -743,7 +743,7 @@ function renderPicker(keepSel = true) {
   const prevId = keepSel ? pickList[pickSel]?.id : undefined;
   pickList = words.length
     ? all.filter((q) => matches(q, words)).slice(0, 80)
-    : all.filter((q) => q.tracked || q.status === "started");
+    : all.filter((q) => q.favorite || q.tracked || q.status === "started");
   const browse = !words.length && !pickList.length;
   if (browse) pickList = all.filter((q) => q.status === null).slice(0, 80);
   const i = prevId ? pickList.findIndex((q) => q.id === prevId) : -1;
@@ -753,9 +753,9 @@ function renderPicker(keepSel = true) {
   $("qp-list").innerHTML = pickList.length
     ? pickList
         .map(
-          (q, n) => `<button class="qi${n === pickSel ? " sel" : ""}${q.tracked ? " on" : ""}" data-n="${n}" role="option" aria-selected="${n === pickSel}">
-            <span class="star" data-star="${n}" title="Track">${q.tracked ? "★" : "☆"}</span>
-            <span>${esc(q.name)}<span class="sub">${esc([q.trader, q.maps.join(", ")].filter(Boolean).join(" · "))}</span></span>${statusTag(q)}</button>`,
+          (q, n) => `<button class="qi${n === pickSel ? " sel" : ""}${q.favorite ? " fav" : ""}${q.tracked ? " on" : ""}" data-n="${n}" role="option" aria-selected="${n === pickSel}">
+            <span class="star" data-star="${n}" title="${q.favorite ? "Unfavorite" : "Favorite (stays at the top)"}">${q.favorite ? "★" : "☆"}</span>
+            <span>${esc(q.name)}<span class="sub">${esc([q.trader, q.maps.join(", ")].filter(Boolean).join(" · "))}</span></span><span class="qi-tags">${q.tracked ? `<span class="tag trk" title="Shown in the tracker">Tracked</span>` : ""}${statusTag(q)}</span></button>`,
         )
         .join("")
     : `<div class="msg">${
@@ -768,11 +768,13 @@ function renderPicker(keepSel = true) {
               : "No quests yet."
       }</div>`;
   const tracked = all.filter((q) => q.tracked).length;
+  const favs = all.filter((q) => q.favorite).length;
+  const counts = `${favs ? `${favs} ★ · ` : ""}${tracked} tracked`;
   $("qp-count").textContent = words.length
-    ? `${pickList.length} found · ${tracked} tracked`
+    ? `${pickList.length} found · ${counts}`
     : browse
       ? `No active quests from the logs yet · type to search all ${all.length}`
-      : `${tracked} tracked · active from game logs · type to search all ${all.length}`;
+      : `${counts} · active from game logs · type to search all ${all.length}`;
   $("qp-list").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
   renderDetail();
 }
@@ -781,16 +783,23 @@ function renderDetail() {
   const q = pickList[pickSel];
   const el = $("qp-detail");
   if (!q) {
-    el.innerHTML = `<div class="msg">Search for a quest by name, trader or map, then press Enter to track it.</div>`;
+    el.innerHTML = `<div class="msg">Search for a quest by name, trader or map. Press Enter to track it, or click ☆ to keep it at the top without tracking.</div>`;
     return;
   }
   const facts = [q.trader, q.minLevel ? `level ${q.minLevel}` : "", q.kappa ? "needed for Kappa" : "", q.maps.join(", ")].filter(Boolean);
   const done = q.steps.filter((s) => s.done).length;
   el.innerHTML = `<h3>${esc(q.name)}</h3><div class="sub">${esc(facts.join(" · "))}</div>
-    <div class="qp-actions"><button class="btn${q.tracked ? " off" : ""}" data-track="1">${q.tracked ? "Untrack" : "Track"}</button>
+    <div class="qp-actions"><button class="btn${q.tracked ? " off" : ""}" data-track="1" title="Show in the tracker panel">${q.tracked ? "Untrack" : "Track"}</button>
+      <button class="btn${q.favorite ? " off" : ""}" data-fav="1" title="Keep at the top of this list">${q.favorite ? "★ Unfavorite" : "☆ Favorite"}</button>
       ${statusTag(q)}${done ? `<span class="sub">${done}/${q.steps.length} ticked</span>` : ""}
       ${q.wiki ? `<a href="${esc(q.wiki)}" target="_blank" rel="noreferrer">Wiki</a>` : ""}</div>
     ${q.steps.map((s) => stepHtml(s, null, true)).join("")}`;
+}
+
+async function toggleFavorite(q: QuestInfo) {
+  q.favorite = !q.favorite;
+  renderPicker();
+  await window.overlay.setFavorite(q.id, q.favorite);
 }
 
 async function toggleTrack(q: QuestInfo) {
@@ -806,7 +815,7 @@ $("qp-list").addEventListener("click", (e) => {
   const b = t.closest<HTMLElement>(".qi");
   if (!b) return;
   pickSel = Number(b.dataset.n);
-  if (star) void toggleTrack(pickList[pickSel]);
+  if (star) void toggleFavorite(pickList[pickSel]);
   else renderPicker();
   qq.focus();
 });
@@ -817,6 +826,11 @@ $("qp-detail").addEventListener("click", (e) => {
   if (!q) return;
   if (t.closest("[data-track]")) {
     void toggleTrack(q);
+    qq.focus();
+    return;
+  }
+  if (t.closest("[data-fav]")) {
+    void toggleFavorite(q);
     qq.focus();
     return;
   }

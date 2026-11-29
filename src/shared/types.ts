@@ -227,6 +227,7 @@ export interface OverlayBridge {
   onBetweenChanged(cb: () => void): void;
   getQuests(): Promise<QuestsData | null>;
   setTracked(taskId: string, tracked: boolean): Promise<void>;
+  setFavorite(taskId: string, favorite: boolean): Promise<void>;
   setStepDone(stepId: string, done: boolean): Promise<void>;
   closeQuestPicker(): void;
   openSettings(): void;
@@ -306,12 +307,14 @@ export interface QuestInfo {
   /** From the game logs: null = never seen. */
   status: "started" | "finished" | "failed" | null;
   tracked: boolean;
+  /** Starred: first in the quest picker; only in the tracker if also tracked. */
+  favorite: boolean;
   steps: QuestStep[];
 }
 
 export interface QuestsData {
   mode: GameMode;
-  /** Every quest tarkov.dev knows (tracked first, then active, then the rest by name). */
+  /** Every quest tarkov.dev knows (favorites first, then tracked, then active, then the rest by name). */
   quests: QuestInfo[];
   /** Tracked ids that tarkov.dev couldn't name (data not loaded yet). */
   missing: number;

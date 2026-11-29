@@ -480,6 +480,9 @@ const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0 
 ipcMain.handle("quests:track", (_e, id: unknown, on: unknown) => {
   if (isId(id) && progress.setTracked(currentGameMode(), id, on === true)) questsChanged();
 });
+ipcMain.handle("quests:favorite", (_e, id: unknown, on: unknown) => {
+  if (isId(id) && progress.setFavorite(currentGameMode(), id, on === true)) questsChanged();
+});
 ipcMain.handle("quests:step", (_e, id: unknown, on: unknown) => {
   if (isId(id) && progress.setStepDone(currentGameMode(), id, on === true)) questsChanged();
 });
