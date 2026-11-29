@@ -1,0 +1,24 @@
+# Daily: lists quest pages edited on the Tarkov wiki, and wiki quests our data doesn't have,
+# in the wiki_watch table of the overlay's database.
+name: Wiki watch
+
+on:
+  schedule:
+    - cron: "40 11 * * *"
+  workflow_dispatch:
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: node scripts/wiki-watch.mjs
+        env:
+          SUPABASE_SYNC_TOKEN: ${{ secrets.SUPABASE_SYNC_TOKEN }}
