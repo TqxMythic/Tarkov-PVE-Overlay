@@ -4,7 +4,7 @@ name: Wiki watch
 
 on:
   schedule:
-    - cron: "40 11 * * *"
+    - cron: "41 11 * * *"
   workflow_dispatch:
 
 jobs:
