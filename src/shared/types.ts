@@ -69,6 +69,7 @@ export interface Settings {
     holdToPeek: boolean;
     /** Show where tracked quest steps happen on the mini and full map. */
     questMarkers: boolean;
+    bossMarkers: boolean;
   };
   screenshots: {
     /** Leave null for Documents\Escape From Tarkov\Screenshots. */
@@ -111,11 +112,23 @@ export interface Extract {
   z: number;
 }
 
+/** A place a boss can spawn; one entry per boss and zone. */
+export interface BossSpawn {
+  name: string;
+  /** Chance the boss is on the map at all (0-1). */
+  chance: number;
+  /** Zone name, e.g. "Stronghold". */
+  zone: string;
+  x: number;
+  z: number;
+}
+
 export interface MapAssets {
   config: MapConfig;
   /** SVG markup, or null if it couldn't be downloaded. */
   svg: string | null;
   extracts: Extract[];
+  bosses: BossSpawn[];
 }
 
 /** "regular" is PVP. */

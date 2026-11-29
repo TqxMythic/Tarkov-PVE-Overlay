@@ -342,6 +342,36 @@ function placeSpots(layer: HTMLElement, cfg: Cfg, box: ReturnType<typeof mapBox>
   }
 }
 
+type BossSpot = { x: number; z: number; zone: string; bosses: string };
+
+/** Boss spawn spots on this map; bosses sharing a zone become one marker. */
+function bossSpots(a: MapAssets): BossSpot[] {
+  if (currentSettings?.minimap.bossMarkers === false) return [];
+  const byZone = new Map<string, { x: number; z: number; zone: string; list: string[] }>();
+  for (const b of a.bosses ?? []) {
+    const id = `${Math.round(b.x)}|${Math.round(b.z)}`;
+    const e = byZone.get(id) ?? { x: b.x, z: b.z, zone: b.zone, list: [] };
+    e.list.push(`${b.name} ${Math.round(b.chance * 100)}%`);
+    byZone.set(id, e);
+  }
+  return [...byZone.values()].map((e) => ({ x: e.x, z: e.z, zone: e.zone, bosses: e.list.join(", ") }));
+}
+
+const SKULL_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5C5.3 1.5 2 4.7 2 9c0 2.5 1.1 4.3 2.8 5.3V17a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1v-2.7C16.9 13.3 18 11.5 18 9c0-4.3-3.3-7.5-8-7.5Z" fill="#c9473a" stroke="#0c0d0c" stroke-width="1.4"/><circle cx="6.9" cy="9.6" r="2" fill="#0c0d0c"/><circle cx="13.1" cy="9.6" r="2" fill="#0c0d0c"/><path d="M10 11.8l-1.2 2h2.4Z" fill="#0c0d0c"/></svg>`;
+
+function placeBosses(layer: HTMLElement, cfg: Cfg, box: ReturnType<typeof mapBox>, k: number, spots: BossSpot[], labels: boolean) {
+  for (const s of spots) {
+    const [sx, sy] = project(cfg, s.x, s.z);
+    const m = document.createElement("div");
+    m.className = "boss";
+    m.style.left = `${(sx - box.minX) * k}px`;
+    m.style.top = `${(sy - box.minY) * k}px`;
+    m.title = `${s.bosses} (${s.zone})`;
+    m.innerHTML = SKULL_SVG + (labels ? `<span>${esc(s.bosses)}</span>` : "");
+    layer.appendChild(m);
+  }
+}
+
 function activeMapKey(): string | null {
   return fix?.mapKey ?? raid?.mapKey ?? null;
 }
@@ -372,7 +402,7 @@ function mapLayer(view: HTMLElement, a: MapAssets, w: number, h: number): HTMLDi
   const layer = entry.layer;
   layer.style.width = `${w}px`;
   layer.style.height = `${h}px`;
-  layer.querySelectorAll(".exfil, .me, .qspot").forEach((n) => n.remove());
+  layer.querySelectorAll(".exfil, .me, .qspot, .boss").forEach((n) => n.remove());
   view.querySelectorAll(":scope > .me, :scope > .nomap").forEach((n) => n.remove());
   return layer;
 }
@@ -424,6 +454,7 @@ function renderMap() {
   const near = hasFix ? nearestExtract(assets, fix!) : null;
   const spots = questSpots(key);
   const nearQ = hasFix ? nearestSpot(spots, fix!) : null;
+  const bosses = bossSpots(assets);
 
   if (mapMode === "mini") {
     if (!hasFix) return noMap(view, "Press your screenshot key to place yourself.");
@@ -443,6 +474,7 @@ function renderMap() {
       dot.style.top = `${(ey - box.minY) * k}px`;
       layer.appendChild(dot);
     }
+    placeBosses(layer, cfg, box, k, bosses, false);
     placeSpots(layer, cfg, box, k, spots, false, nearQ);
     const me = document.createElement("div");
     me.className = "me";
@@ -472,6 +504,7 @@ function renderMap() {
     dot.innerHTML = `<span>${esc(e.name)}</span>`;
     layer.appendChild(dot);
   }
+  placeBosses(layer, cfg, box, k, bosses, true);
   placeSpots(layer, cfg, box, k, spots, true, nearQ);
   if (hasFix) {
     const [px, py] = project(cfg, fix!.x, fix!.z);

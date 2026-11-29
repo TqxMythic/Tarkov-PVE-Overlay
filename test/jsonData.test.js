@@ -27,6 +27,27 @@ assert.equal(I.ammo.properties.penetrationPower, 44);
 assert.equal(I.gpu.properties, null);
 
 const M = J.buildMaps({ m1: { id: "m1", name: "m1 Name", normalizedName: "customs", extracts: [{ name: "ex_rail", faction: "pmc", position: { x: 1, y: 0, z: 2 } }, { name: "nopos" }] } }, { "m1 Name": "Customs", ex_rail: "Railroad" });
+
+// Boss spawns: zone middle from the boss's positions, else from the map's spawn points; PMCs and raiders are left out.
+const bossMap = {
+  normalizedName: "customs",
+  spawns: [{ zoneName: "ZoneDorm", position: { x: 10, z: 20 } }, { zoneName: "ZoneDorm", position: { x: 30, z: 40 } }],
+  bosses: [
+    { mob: "bossBully", spawnChance: 0.75, spawnLocations: [
+      { name: "ZoneDorm", spawnKey: "ZoneDorm", positions: [] },
+      { name: "ZoneScavBase", spawnKey: "ZoneScavBase", positions: [{ x: 0, z: 0 }, { x: 4, z: 2 }] },
+      { name: "ZoneNowhere", spawnKey: "ZoneNowhere", positions: [] },
+    ] },
+    { mob: "pmcBEAR", spawnChance: 1, spawnLocations: [{ name: "ZoneDorm", spawnKey: "ZoneDorm", positions: [{ x: 1, z: 1 }] }] },
+    { mob: "sectantPriest", spawnChance: 0.3, spawnLocations: [{ name: "ZoneScavBase", spawnKey: "ZoneScavBase", positions: [{ x: 2, z: 1 }] }] },
+  ],
+};
+const BS = J.buildBosses(bossMap, { bossBully: "Reshala", ZoneScavBase: "Stronghold", sectantPriest: "Cultist Priest" });
+assert.equal(BS.length, 3);
+assert.deepEqual(BS[0], { name: "Reshala", chance: 0.75, zone: "ZoneDorm", x: 20, z: 30 });
+assert.deepEqual(BS[1], { name: "Reshala", chance: 0.75, zone: "Stronghold", x: 2, z: 1 });
+assert.equal(BS[2].name, "Cultist Priest");
+assert.deepEqual(J.buildMaps({ m: { id: "m", name: "x", ...bossMap } }, {}).bosses.customs.length, 3);
 assert.deepEqual(M.maps.m1, { name: "Customs", normalizedName: "customs" });
 assert.deepEqual(M.extracts.customs, [{ name: "Railroad", faction: "pmc", x: 1, z: 2 }]);
 

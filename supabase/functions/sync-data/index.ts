@@ -53,12 +53,37 @@ function buildItems(items, en, traders) {
   }
   return out;
 }
+var BOSS_MOB = /^(boss|infectedTagilla$|sectantPriest$)/;
+var mid = (ps) => {
+  const ok = ps.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z));
+  return ok.length ? { x: ok.reduce((a, p) => a + p.x, 0) / ok.length, z: ok.reduce((a, p) => a + p.z, 0) / ok.length } : null;
+};
+function buildBosses(m, en) {
+  const out = /* @__PURE__ */ new Map();
+  for (const b of list(m?.bosses)) {
+    if (typeof b?.mob !== "string" || !BOSS_MOB.test(b.mob)) continue;
+    const chance = typeof b.spawnChance === "number" ? b.spawnChance : 0;
+    if (chance <= 0) continue;
+    for (const l of list(b.spawnLocations)) {
+      const key = l?.spawnKey ?? l?.name;
+      if (typeof key !== "string") continue;
+      const at = mid(list(l.positions)) ?? mid(list(m.spawns).filter((s) => s?.zoneName === key).map((s) => s.position));
+      if (!at) continue;
+      const name = tr(en, b.mob);
+      const id = `${name}|${key}`;
+      const prev = out.get(id);
+      if (!prev || prev.chance < chance) out.set(id, { name, chance, zone: tr(en, l.name ?? key), x: at.x, z: at.z });
+    }
+  }
+  return [...out.values()];
+}
 function buildMaps(maps, en) {
-  const out = { maps: {}, extracts: {} };
+  const out = { maps: {}, extracts: {}, bosses: {} };
   for (const m of list(maps)) {
     if (!m?.id || !m.normalizedName) continue;
     out.maps[m.id] = { name: tr(en, m.name), normalizedName: m.normalizedName };
     out.extracts[m.normalizedName] = list(m.extracts).filter((e) => e?.position && Number.isFinite(e.position.x) && Number.isFinite(e.position.z)).map((e) => ({ name: tr(en, e.name), faction: e.faction ?? "shared", x: e.position.x, z: e.position.z }));
+    out.bosses[m.normalizedName] = buildBosses(m, en);
   }
   return out;
 }
@@ -162,8 +187,9 @@ function applyFixes(dataset, mode, data, fixes) {
   for (const f of fixes) {
     if (f.enabled === false || f.dataset !== dataset || f.mode !== "both" && f.mode !== mode || !isObj(f.patch) || !f.target) continue;
     if (dataset === "maps") {
+      if (!Array.isArray(f.patch.extracts) && !Array.isArray(f.patch.bosses)) continue;
       if (Array.isArray(f.patch.extracts)) out = { ...out, extracts: { ...out.extracts, [f.target]: f.patch.extracts } };
-      else continue;
+      if (Array.isArray(f.patch.bosses)) out = { ...out, bosses: { ...out.bosses ?? {}, [f.target]: f.patch.bosses } };
     } else if (dataset === "tasks" && f.target.includes("/")) {
       const [taskId, objId] = f.target.split("/");
       const t = out.find((x) => x?.id === taskId);

@@ -28,6 +28,10 @@ assert.deepEqual(r.data, { a: { id: "a", name: "A", avg24hPrice: 10 } });
 
 r = applyFixes("maps", "pve", { maps: {}, extracts: { customs: [] } }, [{ mode: "both", dataset: "maps", target: "customs", patch: { extracts: [{ name: "X", faction: "pmc", x: 1, z: 1 }] } }]);
 assert.equal(r.data.extracts.customs[0].name, "X");
+r = applyFixes("maps", "pve", { maps: {}, extracts: { customs: [1] } }, [{ mode: "pve", dataset: "maps", target: "customs", patch: { bosses: [{ name: "Reshala", chance: 0.75, zone: "Dorms", x: 1, z: 1 }] } }]);
+assert.equal(r.applied, 1);
+assert.equal(r.data.bosses.customs[0].name, "Reshala");
+assert.deepEqual(r.data.extracts.customs, [1]);
 
 r = applyFixes("hideout", "pve", [{ id: "s1", name: "Workbench" }], [{ mode: "pve", dataset: "hideout", target: "s1", patch: { _delete: true } }]);
 assert.deepEqual(r.data, []);

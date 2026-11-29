@@ -1,7 +1,7 @@
 // Turns tarkov.dev's static JSON files (https://json.tarkov.dev/<mode>/<file>) into the shapes the
 // overlay uses. Those files reference everything by id and keep names in separate "<file>_en"
 // translation files, so each builder joins them here. No Electron imports, so tests can run it.
-import type { Extract } from "../shared/types";
+import type { BossSpawn, Extract } from "../shared/types";
 import type { AmmoInfo, CraftInfo, StationInfo, TaskInfo } from "./tarkovData";
 
 type Dict<T = any> = Record<string, T>;
@@ -112,16 +112,47 @@ export interface MapMeta {
   maps: Dict<{ name: string; normalizedName: string }>;
   /** normalizedName → extracts. */
   extracts: Dict<Extract[]>;
+  /** normalizedName → places bosses can spawn (missing in data saved before 0.1.7). */
+  bosses?: Dict<BossSpawn[]>;
+}
+
+// Bosses and boss-like spawns worth a marker; regular PMC/Rogue/raider spawns are left out.
+const BOSS_MOB = /^(boss|infectedTagilla$|sectantPriest$)/;
+const mid = (ps: any[]) => {
+  const ok = ps.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z));
+  return ok.length ? { x: ok.reduce((a, p) => a + p.x, 0) / ok.length, z: ok.reduce((a, p) => a + p.z, 0) / ok.length } : null;
+};
+
+/** Where each boss can spawn on a map: the middle of each spawn zone, with the boss's spawn chance. */
+export function buildBosses(m: any, en: Lang | undefined): BossSpawn[] {
+  const out = new Map<string, BossSpawn>();
+  for (const b of list(m?.bosses)) {
+    if (typeof b?.mob !== "string" || !BOSS_MOB.test(b.mob)) continue;
+    const chance = typeof b.spawnChance === "number" ? b.spawnChance : 0;
+    if (chance <= 0) continue;
+    for (const l of list(b.spawnLocations)) {
+      const key = l?.spawnKey ?? l?.name;
+      if (typeof key !== "string") continue;
+      const at = mid(list(l.positions)) ?? mid(list(m.spawns).filter((s) => s?.zoneName === key).map((s) => s.position));
+      if (!at) continue;
+      const name = tr(en, b.mob);
+      const id = `${name}|${key}`;
+      const prev = out.get(id);
+      if (!prev || prev.chance < chance) out.set(id, { name, chance, zone: tr(en, l.name ?? key), x: at.x, z: at.z });
+    }
+  }
+  return [...out.values()];
 }
 
 export function buildMaps(maps: Dict | undefined, en: Lang | undefined): MapMeta {
-  const out: MapMeta = { maps: {}, extracts: {} };
+  const out: MapMeta = { maps: {}, extracts: {}, bosses: {} };
   for (const m of list(maps)) {
     if (!m?.id || !m.normalizedName) continue;
     out.maps[m.id] = { name: tr(en, m.name), normalizedName: m.normalizedName };
     out.extracts[m.normalizedName] = list(m.extracts)
       .filter((e) => e?.position && Number.isFinite(e.position.x) && Number.isFinite(e.position.z))
       .map((e) => ({ name: tr(en, e.name), faction: e.faction ?? "shared", x: e.position.x, z: e.position.z }));
+    out.bosses![m.normalizedName] = buildBosses(m, en);
   }
   return out;
 }

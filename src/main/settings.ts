@@ -21,7 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   startWithWindows: false,
   display: 0,
   eftLogsPath: null,
-  minimap: { shape: "circle", radiusMeters: 120, size: 170, fullSize: 420, startMode: "off", holdToPeek: true, questMarkers: true },
+  minimap: { shape: "circle", radiusMeters: 120, size: 170, fullSize: 420, startMode: "off", holdToPeek: true, questMarkers: true, bossMarkers: true },
   screenshots: { folder: null, recycleAfterRead: true },
 };
 
@@ -95,6 +95,7 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
       startMode: pick(mm.startMode, ["off", "mini"], base.minimap.startMode),
       holdToPeek: bool(mm.holdToPeek, base.minimap.holdToPeek),
       questMarkers: bool(mm.questMarkers, base.minimap.questMarkers),
+      bossMarkers: bool(mm.bossMarkers, base.minimap.bossMarkers),
     },
     screenshots: {
       folder: path(sh.folder, base.screenshots.folder),

@@ -183,6 +183,10 @@ main[hidden], [hidden] { display: none !important; }
 .qspot.near::before { background: var(--ink); box-shadow: 0 0 0 1px #0c0d0c, 0 0 0 3px var(--tan); }
 .qspot span { position: absolute; left: calc(var(--u) * 9); top: 0; transform: translateY(-50%); white-space: nowrap;
               color: var(--tan); font-size: calc(var(--u) * 12); text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.boss { position: absolute; width: calc(var(--u) * 13); height: calc(var(--u) * 13); margin: calc(var(--u) * -6.5) 0 0 calc(var(--u) * -6.5); }
+.boss svg { width: 100%; height: 100%; display: block; }
+.boss span { position: absolute; left: 115%; top: 50%; transform: translateY(-50%); white-space: nowrap;
+             color: #e07a6e; font-size: calc(var(--u) * 11); text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .qfoot { display: block; border-top: 0; padding-top: 0; color: var(--bone); }
 .mini .qcap { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 0; }
 .mini .qcap:empty { display: none; }
