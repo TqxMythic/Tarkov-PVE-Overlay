@@ -1,0 +1,62 @@
+// Supabase Edge Function "sync-data": copies tarkov.dev's JSON files for one mode into the
+// datasets table, with our fixes applied. pg_cron calls it hourly for pve and regular.
+// It needs no secret: whoever calls it, it refreshes a mode at most once every 45 minutes.
+// Deployed as a bundle (scripts/build-edge.mjs) because it shares the builders with the app.
+import { buildBarters, buildHideout, buildItems, buildMaps, buildTasks, buildTraders } from "../../../src/main/jsonData.ts";
+import { applyFixes, type Fix } from "../../../src/main/fixes.ts";
+
+declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void };
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const MIN_GAP_MS = 45 * 60_000;
+const db = (path: string, init: RequestInit = {}) =>
+  fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
+const get = async (mode: string, f: string) => {
+  const r = await fetch(`https://json.tarkov.dev/${mode}/${f}`);
+  if (!r.ok) throw new Error(`${mode}/${f} answered ${r.status}`);
+  return (await r.json()).data;
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  const mode = new URL(req.url).searchParams.get("mode");
+  if (mode !== "pve" && mode !== "regular") return json({ error: "mode must be pve or regular" }, 400);
+  const last = await db(`datasets?select=updated_at&mode=eq.${mode}&name=eq.items`).then((r) => r.json()).catch(() => []);
+  const at = Date.parse(last?.[0]?.updated_at ?? "");
+  if (Number.isFinite(at) && Date.now() - at < MIN_GAP_MS) return json({ mode, skipped: "updated recently", updated_at: last[0].updated_at });
+
+  try {
+    const fixes: Fix[] = await db("fixes?select=*&enabled=eq.true&order=id").then((r) => (r.ok ? r.json() : []));
+    const out: [string, unknown, number][] = [];
+    const fix = <T>(name: string, data: T) => {
+      const r = applyFixes(name, mode, data, fixes);
+      out.push([name, r.data, r.applied]);
+      return r.data;
+    };
+    // One file at a time, so the big ones (items ~17 MB, maps ~9 MB) aren't in memory together.
+    const T = fix("traders", buildTraders(await get(mode, "traders"), await get(mode, "traders_en")));
+    const M = fix("maps", buildMaps((await get(mode, "maps")).maps, await get(mode, "maps_en")));
+    const I = fix("items", buildItems((await get(mode, "items")).items, await get(mode, "items_en"), T));
+    const tasks = fix("tasks", buildTasks((await get(mode, "tasks")).tasks, await get(mode, "tasks_en"), I, T, M.maps));
+    fix("hideout", buildHideout(await get(mode, "hideout"), await get(mode, "hideout_en"), I, T));
+    const crafts = await get(mode, "crafts");
+    fix("crafts", Array.isArray(crafts) ? crafts : Object.values(crafts));
+    fix("barters", buildBarters(await get(mode, "barters"), T));
+    if (Object.keys(I).length < 1000 || tasks.length < 100) throw new Error("tarkov.dev data looks incomplete, not saving");
+
+    const now = new Date().toISOString();
+    for (const [name, data, applied] of out) {
+      const r = await db("datasets?on_conflict=mode,name", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ mode, name, data, fixes_applied: applied, updated_at: now }),
+      });
+      if (!r.ok) throw new Error(`saving ${name}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+    }
+    return json({ mode, saved: out.map(([n, , a]) => `${n} (${a} fixes)`), at: now });
+  } catch (err) {
+    console.error(err);
+    return json({ mode, error: err instanceof Error ? err.message : String(err) }, 500);
+  }
+});

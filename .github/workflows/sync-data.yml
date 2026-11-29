@@ -1,9 +1,9 @@
-# Copies tarkov.dev's data into the overlay's Supabase database every hour, with our fixes applied.
+# Copies tarkov.dev's data into the overlay's Supabase database, with our fixes applied.
+# The hourly refresh runs inside Supabase (pg_cron + the sync-data Edge Function, see
+# supabase/functions/sync-data); GitHub's schedule never fired for this repo. This is the manual backup.
 name: Sync data
 
 on:
-  schedule:
-    - cron: "23 * * * *"
   workflow_dispatch:
 
 concurrency:
