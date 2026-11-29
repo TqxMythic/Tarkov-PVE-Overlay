@@ -1,10 +1,9 @@
-# Daily: lists quest pages edited on the Tarkov wiki, and wiki quests our data doesn't have,
+# Manual backup only: the daily run happens inside Supabase (Edge Function wiki-watch, pg_cron 11:41 UTC).
+# Lists quest pages edited on the Tarkov wiki, and wiki quests our data doesn't have,
 # in the wiki_watch table of the overlay's database.
 name: Wiki watch
 
 on:
-  schedule:
-    - cron: "41 11 * * *"
   workflow_dispatch:
 
 jobs:
