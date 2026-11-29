@@ -1,5 +1,5 @@
 // Daily review list from the Escape from Tarkov wiki (escapefromtarkov.fandom.com), saved to the
-// wiki_watch table: quest pages edited in the last 2 days, and wiki quests tarkov.dev doesn't list.
+// wiki_watch table: quest pages edited in the last 2 days, and recently changed wiki quests tarkov.dev doesn't list.
 // It only stores page titles, links and edit summaries, not wiki text. Needs SUPABASE_SYNC_TOKEN.
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -42,24 +42,29 @@ do {
 console.log(`${wikiQuests.length} quest pages on the wiki`);
 const isQuest = new Set(wikiQuests.map(norm));
 
+// Recent changes to quest pages. Edits from the last 2 days go on the list; a quest page changed in
+// the last 14 days that our data doesn't have is listed as missing (new quests get edited a lot;
+// old event or removed quests that never change stay off the list).
 const rows = [];
-for (const title of wikiQuests) {
-  if (!byName.has(norm(title))) rows.push({ kind: "missing", title, url: pageUrl(title), summary: "On the wiki, not in tarkov.dev's quest list" });
-}
-
-// Recent edits to quest pages (last 2 days, skipping bots and tiny edits).
-const since = new Date(Date.now() - 2 * 86400_000).toISOString();
+const missing = new Map();
+const editsSince = Date.now() - 2 * 86400_000;
 cont = {};
 do {
-  const j = await api({ action: "query", list: "recentchanges", rcnamespace: 0, rcend: since, rcshow: "!bot", rctype: "edit|new", rcprop: "title|timestamp|comment|sizes|user", rclimit: 500, ...cont });
+  const j = await api({ action: "query", list: "recentchanges", rcnamespace: 0, rcend: new Date(Date.now() - 14 * 86400_000).toISOString(), rcshow: "!bot", rctype: "edit|new", rcprop: "title|timestamp|comment|sizes", rclimit: 500, ...cont });
   for (const c of j.query?.recentchanges ?? []) {
+    if (!isQuest.has(norm(c.title))) continue;
     const t = byName.get(norm(c.title));
-    if (!t && !isQuest.has(norm(c.title))) continue;
+    if (!t) {
+      if (!missing.has(c.title)) missing.set(c.title, { kind: "missing", title: c.title, url: pageUrl(c.title), summary: "Quest page changed recently, but tarkov.dev doesn't list this quest" });
+      continue;
+    }
+    if (Date.parse(c.timestamp) < editsSince) continue;
     if (Math.abs((c.newlen ?? 0) - (c.oldlen ?? 0)) < 10 && !c.comment) continue;
-    rows.push({ kind: "edited", title: c.title, url: pageUrl(c.title), summary: c.comment || "(no edit summary)", edited_at: c.timestamp, task_id: t?.id ?? null });
+    rows.push({ kind: "edited", title: c.title, url: pageUrl(c.title), summary: c.comment || "(no edit summary)", edited_at: c.timestamp, task_id: t.id });
   }
   cont = j.continue ?? null;
 } while (cont);
+rows.push(...missing.values());
 
 const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/sync_wiki_put`, {
   method: "POST",
