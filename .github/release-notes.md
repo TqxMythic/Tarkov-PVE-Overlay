@@ -1,6 +1,6 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.1.1:** hideout, quests, crafts, prices and extracts load again. tarkov.dev's old data service went down, so the overlay now reads their JSON files instead.
+**New in 0.1.2:** automatic updates. The installed version downloads new versions in the background and installs them when you close it (or pick "Restart to update" in the tray). The portable .exe tells you when a new version is out. Data now comes from the overlay's own database first, with tarkov.dev as the backup.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.
