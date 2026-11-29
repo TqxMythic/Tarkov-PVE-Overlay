@@ -5,3 +5,4 @@ type AppSettings = import("../shared/types").Settings;
 interface Window {
   settingsApi: SettingsApi;
 }
+type UpdateCheck = import("../shared/types").UpdateCheck;

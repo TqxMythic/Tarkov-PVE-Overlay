@@ -12,6 +12,8 @@ const api: SettingsBridge = {
   isPackaged: () => ipcRenderer.invoke("settings-ui:is-packaged"),
   hideout: () => ipcRenderer.invoke("settings-ui:hideout"),
   setHideoutLevel: (id, level) => ipcRenderer.invoke("settings-ui:hideout-set", id, level),
+  version: () => ipcRenderer.invoke("settings-ui:version"),
+  checkUpdates: () => ipcRenderer.invoke("settings-ui:check-updates"),
 };
 
 contextBridge.exposeInMainWorld("settingsApi", api);

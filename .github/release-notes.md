@@ -1,6 +1,6 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.1.5:** ammo chart (F11). Every round by caliber with damage, penetration, armor damage, frag, speed and price, plus how well it goes through armor classes 1–6. Search, or click a column to sort. Earlier: favorite quests (☆ in F9), F10 Settings, the PVE raid timer fix and auto-updates.
+**New in 0.1.6:** a Check for updates button in Settings → Startup, with the version you have. Also new this week: the ammo chart (F11), favorite quests (☆ in F9), F10 for Settings, the PVE raid timer fix and auto-updates.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

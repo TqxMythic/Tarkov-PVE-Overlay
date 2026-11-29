@@ -14,7 +14,7 @@ import { Progress } from "./progress";
 import { buildBetween } from "./between";
 import { buildQuests } from "./quests";
 import { getHideout } from "./tarkovData";
-import { openDownload, restartToUpdate, startUpdates, updateState } from "./updater";
+import { checkNow, openDownload, restartToUpdate, startUpdates, updateState } from "./updater";
 import { TapOrHold, acceleratorToVk, keyStateReader } from "./holdKey";
 import { isUnlocked, loadCodeHashes, tryUnlock } from "./access";
 import type { DisplayInfo, GameMode, HideoutLevels, Hotkeys, LogEvent, MinimapMode, PlayerFix, RaidState, SaveResult, Settings } from "../shared/types";
@@ -461,6 +461,8 @@ ipcMain.on("settings-ui:open-folder", (e, which: unknown) => {
 });
 
 ipcMain.handle("settings-ui:is-packaged", () => app.isPackaged);
+ipcMain.handle("settings-ui:version", () => app.getVersion());
+ipcMain.handle("settings-ui:check-updates", (e) => (fromSettingsWin(e) ? checkNow() : null));
 ipcMain.handle("settings-ui:hideout", async (e): Promise<HideoutLevels> => {
   const mode = currentGameMode();
   if (!fromSettingsWin(e)) return { mode, stations: [], error: "Not allowed." };

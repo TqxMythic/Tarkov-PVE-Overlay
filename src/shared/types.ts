@@ -365,6 +365,17 @@ export interface SettingsBridge {
   isPackaged(): Promise<boolean>;
   hideout(): Promise<HideoutLevels>;
   setHideoutLevel(stationId: string, level: number): Promise<void>;
+  /** The running version, e.g. "0.1.6". */
+  version(): Promise<string>;
+  /** Checks GitHub for a newer release right now. */
+  checkUpdates(): Promise<UpdateCheck>;
+}
+
+export interface UpdateCheck {
+  /** latest: nothing newer. downloading / ready: installed version. available: portable, download it yourself. */
+  status: "latest" | "downloading" | "ready" | "available" | "error" | "dev";
+  version: string | null;
+  message: string;
 }
 
 /** API exposed to the access code window as window.unlockApi. */

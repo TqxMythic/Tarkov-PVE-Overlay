@@ -217,6 +217,17 @@
     setStatus("Saved", "ok");
   });
   void loadHideout();
+  const updBtn = $<HTMLButtonElement>("checkUpdates");
+  void api.version().then((v) => ($("updNote").textContent = `You have version ${v}`));
+  updBtn.addEventListener("click", async () => {
+    updBtn.disabled = true;
+    updBtn.textContent = "Checking…";
+    const r = await api.checkUpdates().catch((err) => ({ status: "error", version: null, message: String(err) }) as UpdateCheck);
+    $("updNote").textContent = r.message;
+    updBtn.disabled = false;
+    updBtn.textContent = r.status === "ready" ? "Restart to update" : r.status === "available" ? "Open download page" : "Check for updates";
+    updBtn.dataset.next = r.status;
+  });
   void api.isPackaged().then((packaged) => {
     if (!packaged) $("startNote").textContent = "Works in the .exe from npm run dist, not when running from source";
   });

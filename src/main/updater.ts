@@ -3,6 +3,7 @@
 // you a new version is out and links to the download.
 import { app, Notification, shell } from "electron";
 import { net } from "electron";
+import type { UpdateCheck } from "../shared/types";
 
 const REPO = "TqxMythic/Tarkov-PVE-Overlay";
 const RELEASES = `https://github.com/${REPO}/releases/latest`;
@@ -17,6 +18,7 @@ export interface UpdateState {
 let state: UpdateState = { status: "none", version: null };
 let onChange: (s: UpdateState) => void = () => undefined;
 let installNow: (() => void) | null = null;
+let checkInstalled: (() => Promise<string | null>) | null = null;
 
 export const updateState = () => state;
 
@@ -39,17 +41,52 @@ function set(next: UpdateState, body: string, click?: () => void) {
   }
 }
 
+/** The newest release's version on GitHub (portable check). Throws if GitHub can't be reached. */
+async function latestRelease(): Promise<string | null> {
+  const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  const tag = String(((await res.json()) as { tag_name?: string }).tag_name ?? "");
+  return tag ? tag.replace(/^v/, "") : null;
+}
+
 async function checkPortable() {
   try {
-    const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
-    if (!res.ok) return;
-    const tag = String(((await res.json()) as { tag_name?: string }).tag_name ?? "");
-    if (tag && isNewer(tag, app.getVersion())) {
-      const v = tag.replace(/^v/, "");
-      set({ status: "available", version: v }, `Version ${v} is out. Click to download it.`, openDownload);
-    }
+    const v = await latestRelease();
+    if (v && isNewer(v, app.getVersion())) set({ status: "available", version: v }, `Version ${v} is out. Click to download it.`, openDownload);
   } catch (err) {
     console.warn("Update check:", err);
+  }
+}
+
+/**
+ * The Settings "Check for updates" button. When an update is already waiting, the same button
+ * installs it (installed version) or opens the download page (portable).
+ */
+export async function checkNow(): Promise<UpdateCheck> {
+  const current = app.getVersion();
+  if (!app.isPackaged) return { status: "dev", version: null, message: `Running from source (${current}); updates only apply to the .exe.` };
+  if (state.status === "ready" && installNow) {
+    installNow();
+    return { status: "ready", version: state.version, message: `Restarting to install ${state.version}…` };
+  }
+  try {
+    if (process.env.PORTABLE_EXECUTABLE_FILE) {
+      if (state.status === "available") {
+        openDownload();
+        return { status: "available", version: state.version, message: `Version ${state.version} is out. The download page is open in your browser.` };
+      }
+      const v = await latestRelease();
+      if (v && isNewer(v, current)) {
+        set({ status: "available", version: v }, `Version ${v} is out. Click to download it.`, openDownload);
+        return { status: "available", version: v, message: `Version ${v} is out (you have ${current}). The portable .exe can't update itself.` };
+      }
+      return { status: "latest", version: current, message: `You're on the latest version (${current}).` };
+    }
+    const v = checkInstalled ? await checkInstalled() : null;
+    if (v && isNewer(v, current)) return { status: "downloading", version: v, message: `Downloading ${v}… You'll get a notice when it's ready to install.` };
+    return { status: "latest", version: current, message: `You're on the latest version (${current}).` };
+  } catch (err) {
+    return { status: "error", version: null, message: `Couldn't check: ${err instanceof Error ? err.message : String(err)}` };
   }
 }
 
@@ -65,6 +102,7 @@ function startInstalled() {
   });
   autoUpdater.on("error", (err) => console.warn("Auto update:", err?.message ?? err));
   const check = () => autoUpdater.checkForUpdates().catch((err) => console.warn("Update check:", err?.message ?? err));
+  checkInstalled = async () => (await autoUpdater.checkForUpdates())?.updateInfo?.version ?? null;
   setTimeout(check, 15_000);
   setInterval(check, EVERY);
 }
