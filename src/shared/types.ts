@@ -17,6 +17,8 @@ export interface Hotkeys {
   settings: string;
   /** Open the ammo chart (takes input until Esc). */
   ammo: string;
+  /** Zoom the full map in on you: 1× → 2× → 4× → 1× (opens the full map if it's closed). */
+  mapZoom: string;
 }
 
 export type MinimapMode = "off" | "mini" | "full";
@@ -246,6 +248,10 @@ export interface OverlayBridge {
   getPlayerFix(): Promise<PlayerFix | null>;
   onPlayerFix(cb: (fix: PlayerFix) => void): void;
   onMinimapMode(cb: (mode: MinimapMode) => void): void;
+  /** The zoom hotkey was pressed. */
+  onMapZoom(cb: () => void): void;
+  /** The mouse is over the full map: take mouse input there so the wheel and dragging work. */
+  mapHover(on: boolean): void;
   getMapAssets(key: string): Promise<MapAssets | null>;
   onSettings(cb: (s: Settings) => void): void;
   getBetween(): Promise<BetweenData | null>;

@@ -13,6 +13,8 @@ const bridge: OverlayBridge = {
   getPlayerFix: () => ipcRenderer.invoke("player:get"),
   onPlayerFix: (cb) => ipcRenderer.on("player:fix", (_e, fix) => cb(fix)),
   onMinimapMode: (cb) => ipcRenderer.on("minimap:mode", (_e, mode) => cb(mode)),
+  onMapZoom: (cb) => ipcRenderer.on("map:zoom", () => cb()),
+  mapHover: (on) => ipcRenderer.send("map:hover", !!on),
   getMapAssets: (key) => ipcRenderer.invoke("map:assets", key),
   onSettings: (cb) => ipcRenderer.on("settings:changed", (_e, s) => cb(s)),
   getBetween: () => ipcRenderer.invoke("between:get"),

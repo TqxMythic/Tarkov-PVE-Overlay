@@ -241,6 +241,9 @@ setInterval(() => raid?.phase === "in-raid" && renderRaid(), 1000);
 // ---- Map (F6): mini map / full map from screenshot positions ----------------------------------
 let fix: PlayerFix | null = null;
 let mapMode: MinimapMode = "off";
+let fullZoom = 1;
+let fullCenter: [number, number] | null = null;
+let fullView: { tx: number; ty: number; k: number; W: number; H: number; minX: number; minY: number } | null = null;
 let assets: MapAssets | null = null;
 let assetsKey: string | null = null;
 let assetsLoading: string | null = null;
@@ -478,7 +481,7 @@ function renderMap() {
     $("mini-quest").innerHTML = "";
   } else {
     $("full-title").textContent = assets?.config.name ?? raid?.mapName ?? "Map";
-    $("full-age").textContent = hasFix ? ageText() : "";
+    $("full-age").textContent = (fullZoom > 1 ? `${fullZoom.toFixed(fullZoom % 1 ? 1 : 0)}× · ` : "") + (hasFix ? ageText() : "");
     $("full-ext").textContent = "";
     $("full-quest").innerHTML = "";
     $("full-quest").hidden = true;
@@ -533,12 +536,17 @@ function renderMap() {
     return;
   }
 
-  // Full map: the whole SVG fitted to the panel width.
+  // Full map: the whole SVG fitted to the panel width, times the zoom.
   const W = view.clientWidth || 420;
-  const k = W / box.w;
-  view.style.height = `${box.h * k}px`;
-  const layer = mapLayer(view, assets, W, box.h * k);
-  layer.style.transform = "";
+  const H = (box.h * W) / box.w;
+  const k = (W / box.w) * fullZoom;
+  view.style.height = `${H}px`;
+  const layer = mapLayer(view, assets, box.w * k, box.h * k);
+  const c = fullCenter ?? (hasFix && fullZoom > 1 ? project(cfg, fix!.x, fix!.z) : [box.minX + box.w / 2, box.minY + box.h / 2]);
+  const tx = Math.min(0, Math.max(W - box.w * k, W / 2 - (c[0] - box.minX) * k));
+  const ty = Math.min(0, Math.max(H - box.h * k, H / 2 - (c[1] - box.minY) * k));
+  layer.style.transform = `translate(${tx}px, ${ty}px)`;
+  fullView = { tx, ty, k, W, H, minX: box.minX, minY: box.minY };
   for (const e of assets.extracts) {
     if (e.faction === "scav") continue;
     const [ex, ey] = project(cfg, e.x, e.z);
@@ -549,8 +557,8 @@ function renderMap() {
     dot.innerHTML = `<span>${esc(e.name)}</span>`;
     layer.appendChild(dot);
   }
-  placeZones("sniper", layer, cfg, box, k, assets.snipers, W, box.h * k);
-  placeZones("mine", layer, cfg, box, k, assets.mines, W, box.h * k);
+  placeZones("sniper", layer, cfg, box, k, assets.snipers, box.w * k, box.h * k);
+  placeZones("mine", layer, cfg, box, k, assets.mines, box.w * k, box.h * k);
   placeBosses(layer, cfg, box, k, bosses, true);
   placeSpots(layer, cfg, box, k, spots, true, nearQ);
   if (hasFix) {
@@ -572,6 +580,57 @@ function renderMap() {
   $("full-quest").hidden = !$("full-quest").innerHTML;
 }
 
+// ---- Full map zoom: the zoom hotkey (centred on you), or the mouse wheel / drag when a cursor is up.
+const ZOOM_STEPS = [1, 2, 4];
+
+window.overlay.onMapZoom(() => {
+  fullZoom = ZOOM_STEPS[(ZOOM_STEPS.findIndex((z) => z >= fullZoom - 0.01) + 1) % ZOOM_STEPS.length];
+  fullCenter = null;
+  renderMap();
+});
+
+{
+  const view = $("full-view");
+  let drag: { x: number; y: number; c: [number, number] } | null = null;
+  const centerNow = (): [number, number] | null =>
+    fullView ? [fullView.minX + (fullView.W / 2 - fullView.tx) / fullView.k, fullView.minY + (fullView.H / 2 - fullView.ty) / fullView.k] : null;
+  view.addEventListener("mouseenter", () => window.overlay.mapHover(true));
+  view.addEventListener("mouseleave", () => {
+    drag = null;
+    window.overlay.mapHover(false);
+  });
+  view.addEventListener("wheel", (e) => {
+    if (!fullView) return;
+    e.preventDefault();
+    const r = view.getBoundingClientRect();
+    const mx = e.clientX - r.left;
+    const my = e.clientY - r.top;
+    // The map point under the cursor stays under the cursor.
+    const px = fullView.minX + (mx - fullView.tx) / fullView.k;
+    const py = fullView.minY + (my - fullView.ty) / fullView.k;
+    const z = Math.min(6, Math.max(1, fullZoom * (e.deltaY < 0 ? 1.25 : 0.8)));
+    const k2 = (fullView.k / fullZoom) * z;
+    fullZoom = z;
+    fullCenter = [px + (fullView.W / 2 - mx) / k2, py + (fullView.H / 2 - my) / k2];
+    renderMap();
+  }, { passive: false });
+  view.addEventListener("mousedown", (e) => {
+    const c = centerNow();
+    if (c && e.button === 0) drag = { x: e.clientX, y: e.clientY, c };
+  });
+  window.addEventListener("mouseup", () => (drag = null));
+  view.addEventListener("mousemove", (e) => {
+    if (!drag || !fullView || !(e.buttons & 1)) return;
+    fullCenter = [drag.c[0] - (e.clientX - drag.x) / fullView.k, drag.c[1] - (e.clientY - drag.y) / fullView.k];
+    renderMap();
+  });
+  view.addEventListener("dblclick", () => {
+    fullZoom = 1;
+    fullCenter = null;
+    renderMap();
+  });
+}
+
 window.overlay.getPlayerFix().then((f) => {
   if (f) fix = f;
   renderMap();
@@ -581,12 +640,13 @@ window.overlay.onPlayerFix((f) => {
   renderMap();
 });
 window.overlay.onMinimapMode((m) => {
+  if (m !== "full") window.overlay.mapHover(false);
   mapMode = m;
   renderMap();
 });
 setInterval(() => {
   if (mapMode === "off" || !fix) return;
-  $(mapMode === "mini" ? "mini-age" : "full-age").textContent = ageText();
+  $(mapMode === "mini" ? "mini-age" : "full-age").textContent = (mapMode === "full" && fullZoom > 1 ? `${fullZoom.toFixed(fullZoom % 1 ? 1 : 0)}× · ` : "") + ageText();
 }, 1000);
 
 // ---- Between-raid panels (F8) -----------------------------------------------------------------

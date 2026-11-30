@@ -1,6 +1,6 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.2.1:** scav sniper areas on the map and minimap (red outlines with a scope icon), with their own switch in Settings → Map. Boss skulls that sat between two far-apart spawn spots (like Knight on Shoreline) now show at each real spot. Also recent: minefields, boss spawn skulls, online access keys.
+**New in 0.2.2:** zoom on the full map. Press F4 to zoom in on yourself (1× → 2× → 4×), or with a cursor on screen (inventory, menus) scroll over the map to zoom, drag to move it, and double-click to reset. Also new: scav sniper areas (red outlines, own switch in Settings → Map), and boss skulls now sit at each real spawn spot (Knight and Sanitar on Shoreline were shown in between their spots).
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

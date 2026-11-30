@@ -105,7 +105,8 @@ main[hidden], [hidden] { display: none !important; }
 .mini .exfil span { display: none; }
 
 .fullmap { width: calc(var(--u) * var(--full)); }
-.fullmap .viewport { width: 100%; }
+.fullmap .viewport { width: 100%; cursor: grab; }
+.fullmap .viewport:active { cursor: grabbing; }
 
 /* Between-raid panels (layout from the mockup): three columns across the top of the screen */
 #between { position: absolute; left: 3%; right: 3%; top: 13%; }

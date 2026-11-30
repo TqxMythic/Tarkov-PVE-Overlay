@@ -179,6 +179,13 @@ function betweenChanged() {
   }, 500);
 }
 
+// While the mouse is over the full map (only possible when the game shows a cursor), take mouse
+// input so the wheel zooms and dragging pans; give it back to the game when the mouse leaves.
+ipcMain.on("map:hover", (e, on: unknown) => {
+  if (!win || e.sender !== win.webContents || priceOpen || questsOpen || ammoOpen) return;
+  win.setIgnoreMouseEvents(!on, { forward: true });
+});
+
 function cycleMinimap() {
   const order: MinimapMode[] = ["off", "mini", "full"];
   setMinimapMode(order[(order.indexOf(minimapMode) + 1) % order.length]);
@@ -243,6 +250,7 @@ const HOTKEY_NAMES: Record<keyof Hotkeys, string> = {
   quests: "Quest picker",
   settings: "Settings",
   ammo: "Ammo chart",
+  mapZoom: "Zoom full map",
 };
 
 /**
@@ -260,6 +268,10 @@ function registerHotkeys(fallback?: Hotkeys): string[] {
     quests: () => setQuestPickerOpen(!questsOpen),
     settings: toggleSettingsWindow,
     ammo: () => setAmmoOpen(!ammoOpen),
+    mapZoom: () => {
+      if (minimapMode !== "full") setMinimapMode("full");
+      else win?.webContents.send("map:zoom");
+    },
   };
   const used = new Set<string>();
   for (const k of Object.keys(actions) as (keyof Hotkeys)[]) {
