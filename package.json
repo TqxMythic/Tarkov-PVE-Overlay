@@ -1,6 +1,6 @@
 {
   "name": "tarkov-pve-overlay",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Transparent, click-through Tarkov PVE overlay with a PVE price checker (tarkov.dev data).",
   "main": "dist/main/main.js",
   "private": true,

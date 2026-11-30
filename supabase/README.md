@@ -17,3 +17,16 @@ To change the function: edit `functions/sync-data/main.ts`, run `node scripts/bu
 Edge Function `wiki-watch` (supabase/functions/wiki-watch/index.ts, plain file, no bundling) runs daily at 11:41 UTC
 from pg_cron job `wiki-watch`. It fills `public.wiki_watch` through `wiki_watch_put` (service role only) and runs at most
 once every 20 hours (`job_claim`). Setup SQL: wiki-watch-setup.sql. The GitHub "Wiki watch" workflow is a manual backup.
+
+## Access keys
+
+Keys live in `private.access_keys`; activations in `private.activations` (setup: access-keys-setup.sql). The app
+calls `public.activate_key(hash, machine, version)` with the salted SHA-256 of the key; each key works on `max_uses`
+PCs. Run these in the Supabase SQL editor:
+
+- New keys: `select * from private.new_keys(3, 'for Alex');` (third argument: PCs per key, default 1). Each key is shown once.
+- Who activated what: `select * from private.key_report;`
+- Turn a key off: `select private.revoke_key('TPO-XXXX-XXXX-XXXX-XXXX');`
+- Allow more PCs on a key: `update private.access_keys set max_uses = 8 where label = 'starter';`
+
+access-codes.json (scripts/access-code.mjs) is now only an offline fallback for activation.

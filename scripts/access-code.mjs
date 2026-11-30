@@ -1,4 +1,4 @@
-// Manage the access codes people type on first launch. Codes are stored as salted hashes in
+// Bundled offline fallback for access keys (the real list is in Supabase: see supabase/README.md). Codes are stored as salted hashes in
 // access-codes.json, which is bundled into the .exe. Rebuild (npm run dist) after a change.
 //
 //   npm run code -- add <label> [code]   add a code (a random one if you leave it out) and print it

@@ -1,6 +1,6 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.1.8:** red skull markers on the map and minimap where bosses can spawn, with each boss's spawn chance (full map shows names). Turn them off in Settings → Map. Also recent: Check for updates button in Settings, the ammo chart (F11), favorite quests and auto-updates.
+**New in 0.1.9:** access keys are now checked online, and each new key works on one PC. Anyone already set up keeps working; nothing to re-enter. Also recent: boss spawn skulls on the map and minimap (Settings → Map to turn off).
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

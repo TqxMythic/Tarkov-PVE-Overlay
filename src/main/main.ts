@@ -16,7 +16,7 @@ import { buildQuests } from "./quests";
 import { getHideout } from "./tarkovData";
 import { checkNow, openDownload, restartToUpdate, startUpdates, updateState } from "./updater";
 import { TapOrHold, acceleratorToVk, keyStateReader } from "./holdKey";
-import { isUnlocked, loadCodeHashes, tryUnlock } from "./access";
+import { checkIn, isUnlocked, loadCodeHashes, tryUnlock } from "./access";
 import type { DisplayInfo, GameMode, HideoutLevels, Hotkeys, LogEvent, MinimapMode, PlayerFix, RaidState, SaveResult, Settings } from "../shared/types";
 
 const DEMO = process.argv.includes("--demo");
@@ -542,26 +542,30 @@ function openUnlockWindow(hashes: string[]) {
     unlockWin = null;
     if (!started) app.quit();
   });
-  ipcMain.handle("unlock:submit", (e, code: unknown) => {
+  ipcMain.handle("unlock:submit", async (e, code: unknown) => {
     if (e.sender !== unlockWin?.webContents) return { ok: false, error: "Not allowed." };
     if (Date.now() < lockedUntil) return { ok: false, error: `Too many tries. Wait ${Math.ceil((lockedUntil - Date.now()) / 1000)} s.` };
-    if (typeof code === "string" && tryUnlock(code.slice(0, 100), hashes)) {
+    const error = typeof code === "string" ? await tryUnlock(code.slice(0, 100), hashes) : "That key didn't work.";
+    if (!error) {
       startApp();
       unlockWin?.close();
       return { ok: true };
     }
     if (++failedTries % 5 === 0) lockedUntil = Date.now() + 30_000;
-    return { ok: false, error: "That code didn't work. Check it and try again." };
+    return { ok: false, error };
   });
   ipcMain.on("unlock:quit", () => app.quit());
 }
 
 app.whenReady().then(() => {
-  // The access code is only asked for in the built .exe (or with --require-code when testing).
+  // The access key is only asked for in the built .exe (or with --require-code when testing).
   const hashes = loadCodeHashes();
   const gate = (app.isPackaged || process.argv.includes("--require-code")) && !DEMO;
-  if (gate && !isUnlocked(hashes)) openUnlockWindow(hashes);
-  else startApp();
+  if (gate && !isUnlocked()) openUnlockWindow(hashes);
+  else {
+    startApp();
+    if (gate) void checkIn();
+  }
 });
 
 function startApp() {
