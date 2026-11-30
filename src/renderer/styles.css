@@ -6,6 +6,7 @@
   --bone: #cfc9b4;
   --ink: #e9e4d0;
   --tan: #a8966a;
+  --quest: #a8966a;       /* map quest spots, set from settings */
   --mute: #8d897b;
   --green: #7fb069;
   --red: #d0503c;
@@ -179,11 +180,11 @@ main[hidden], [hidden] { display: none !important; }
 /* Tracked quest spots on the map: small khaki diamonds */
 .qspot { position: absolute; width: 0; height: 0; }
 .qspot::before { content: ""; position: absolute; width: calc(var(--u) * 9); height: calc(var(--u) * 9);
-                 left: calc(var(--u) * -4.5); top: calc(var(--u) * -4.5); background: var(--tan); transform: rotate(45deg);
+                 left: calc(var(--u) * -4.5); top: calc(var(--u) * -4.5); background: var(--quest); transform: rotate(45deg);
                  box-shadow: 0 0 0 1px #0c0d0c; }
-.qspot.near::before { background: var(--ink); box-shadow: 0 0 0 1px #0c0d0c, 0 0 0 3px var(--tan); }
+.qspot.near::before { background: var(--ink); box-shadow: 0 0 0 1px #0c0d0c, 0 0 0 3px var(--quest); }
 .qspot span { position: absolute; left: calc(var(--u) * 9); top: 0; transform: translateY(-50%); white-space: nowrap;
-              color: var(--tan); font-size: calc(var(--u) * 12); text-shadow: 0 0 3px #000, 0 0 3px #000; }
+              color: var(--quest); font-size: calc(var(--u) * 12); text-shadow: 0 0 3px #000, 0 0 3px #000; }
 svg.zones { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 svg.zones polygon { stroke-width: 1.2; stroke-dasharray: 4 3; }
 svg.zones.mine polygon { stroke: #e0a43a; }

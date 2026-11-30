@@ -1,8 +1,8 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.2.4:** price check (F5) now says **Keep**, **Maybe** or **Sell** for each item, based on your tracked quests, hideout upgrades and Kappa quests. Maps show loot spots (safes, PC blocks, caches, med cases; weapon boxes off by default) and locked doors with their key: marked rooms in red, keys your tracked quests need in gold. The full map also lists each boss's spawn chance at the bottom. Toggle any of these in Settings → Map.
+**New in 0.2.5:** pick the colour of the quest spots and their names on the mini and full map (Settings → Map), and a **What's new** button at the top of Settings that lists the changes in every version.
 
-Also recent: raid timer stops when you die, full map zoom (F4), scav sniper areas, boss skulls, minefields.
+Also recent: Keep / Maybe / Sell in the price check, loot and key spots on the maps, boss spawn chances, full map zoom (F4).
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

@@ -74,6 +74,8 @@ export interface Settings {
     bossMarkers: boolean;
     mineMarkers: boolean;
     sniperMarkers: boolean;
+    /** Colour of tracked quest spots and their names on the mini and full map, as #rrggbb. */
+    questColor: string;
     /** Locked doors with the key that opens them (keys for tracked quests stand out). */
     keyMarkers: boolean;
     /** Loot containers to show, by kind. */

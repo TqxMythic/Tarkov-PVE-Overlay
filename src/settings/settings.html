@@ -10,6 +10,7 @@
   <header>
     <h1>Overlay settings</h1>
     <p class="lead">Changes show on the overlay right away and are saved automatically.</p>
+    <button type="button" id="whatsNewBtn" class="whatsnew">What's new</button>
   </header>
 
   <main>
@@ -57,6 +58,11 @@
         <span class="ctl"><input type="range" id="fullSize" min="300" max="700" step="20"><output for="fullSize"></output></span></label>
       <label class="row" for="questMarkers"><span>Tracked quest spots on the map<small>Where your tracked quests' steps happen, from tarkov.dev</small></span>
         <span class="ctl"><input type="checkbox" id="questMarkers" class="switch"></span></label>
+      <div class="row"><span>Quest spot colour<small>Colour of the quest diamonds and their names on the mini and full map</small></span>
+        <span class="ctl swatches" id="questColor">
+          <button type="button" data-c="#a8966a" title="Khaki (default)"></button><button type="button" data-c="#f2c94c" title="Gold"></button><button type="button" data-c="#4fc3f7" title="Blue"></button><button type="button" data-c="#7fd46a" title="Green"></button><button type="button" data-c="#e66be0" title="Pink"></button><button type="button" data-c="#ffffff" title="White"></button>
+          <input type="color" id="questColorPick" title="Pick any colour" aria-label="Pick any colour">
+        </span></div>
       <label class="row" for="bossMarkers"><span>Boss spawn spots on the map<small>Skulls where a boss can spawn, with its spawn chance; from tarkov.dev</small></span>
         <span class="ctl"><input type="checkbox" id="bossMarkers" class="switch"></span></label>
       <label class="row" for="mineMarkers"><span>Minefields on the map<small>Outlined areas with a mine icon where landmines are; from tarkov.dev</small></span>
@@ -133,6 +139,11 @@
     <span id="status" role="status" aria-live="polite"></span>
     <button type="button" id="reset" class="quiet">Reset all to defaults</button>
   </footer>
+  <dialog id="whatsNew" aria-labelledby="wnTitle">
+    <div class="wn-head"><h2 id="wnTitle">What's new</h2><button type="button" id="wnClose" class="quiet" aria-label="Close">✕</button></div>
+    <div id="wnList" class="wn-list"></div>
+  </dialog>
+  <script src="changelog.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

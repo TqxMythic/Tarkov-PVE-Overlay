@@ -1,0 +1,37 @@
+// Version history shown by the "What's new" button in Settings. Newest first.
+// Plain browser script (no imports), loaded before settings.js. Add an entry with every release.
+const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
+  { version: "0.2.5", date: "2026-11-30", changes: [
+    "Pick the colour of the quest spots and their names on the mini and full map (Settings → Map).",
+    "This \"What's new\" list in Settings.",
+  ] },
+  { version: "0.2.4", date: "2026-11-30", changes: [
+    "Price check (F5) says Keep, Maybe or Sell for each item, from your tracked quests, hideout upgrades and Kappa quests.",
+    "Loot spots on the maps: safes, PC blocks, hidden stashes, medcases and weapon boxes (weapon boxes off at first).",
+    "Locked doors with their key: marked rooms in red, keys your tracked quests need in gold.",
+    "The full map lists each boss's spawn chance at the bottom.",
+  ] },
+  { version: "0.2.3", date: "2026-11-30", changes: ["The raid timer also stops when you die, not only when you extract."] },
+  { version: "0.2.2", date: "2026-11-30", changes: [
+    "Zoom on the full map: F4 zooms in on you (1× → 2× → 4×); with a cursor, scroll to zoom, drag to move, double-click to reset.",
+    "Boss skulls sit at each real spawn spot (Knight and Sanitar on Shoreline were shown between spots).",
+  ] },
+  { version: "0.2.1", date: "2026-11-30", changes: ["Scav sniper areas on the maps (red outlines with a scope icon), with their own switch."] },
+  { version: "0.2.0", date: "2026-11-30", changes: ["Minefields on the maps: hatched outlines with a mine icon."] },
+  { version: "0.1.9", date: "2026-11-30", changes: ["Access keys are checked online, and each new key works on one PC."] },
+  { version: "0.1.8", date: "2026-11-29", changes: ["Fixed boss skulls not showing for people who already had map data saved."] },
+  { version: "0.1.7", date: "2026-11-29", changes: ["Red skulls where bosses can spawn, with each boss's spawn chance."] },
+  { version: "0.1.6", date: "2026-11-29", changes: ["Check for updates button in Settings → Startup, with the version you have."] },
+  { version: "0.1.5", date: "2026-11-29", changes: ["Ammo chart (F11): every round by caliber with damage, penetration, armor damage, frag, speed, price and armor class 1–6."] },
+  { version: "0.1.4", date: "2026-11-29", changes: ["Favorite quests: click ☆ in the quest picker (F9) to keep a quest at the top."] },
+  { version: "0.1.3", date: "2026-11-29", changes: [
+    "The raid timer stops when a PVE raid ends.",
+    "F10 opens and closes Settings, and the quest picker has a Settings button.",
+  ] },
+  { version: "0.1.2", date: "2026-11-29", changes: [
+    "Automatic updates for the installed version; the portable .exe tells you when a new version is out.",
+    "Data comes from the overlay's own database first, with tarkov.dev as the backup.",
+  ] },
+  { version: "0.1.1", date: "2026-11-29", changes: ["Hideout, quests, crafts, prices and extracts load again after tarkov.dev's old data service went down."] },
+  { version: "0.1.0", date: "2026-11-29", changes: ["First release: price check, mini and full map with extracts, tracked quests and quest picker, hideout and best crafts, between-raid panels and raid timer."] },
+];

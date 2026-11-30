@@ -22,7 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   startWithWindows: false,
   display: 0,
   eftLogsPath: null,
-  minimap: { shape: "circle", radiusMeters: 120, size: 170, fullSize: 420, startMode: "off", holdToPeek: true, questMarkers: true, bossMarkers: true, mineMarkers: true, sniperMarkers: true, keyMarkers: true, loot: { safe: true, pc: true, stash: true, med: true, weapon: false } },
+  minimap: { shape: "circle", radiusMeters: 120, size: 170, fullSize: 420, startMode: "off", holdToPeek: true, questMarkers: true, questColor: "#a8966a", bossMarkers: true, mineMarkers: true, sniperMarkers: true, keyMarkers: true, loot: { safe: true, pc: true, stash: true, med: true, weapon: false } },
   screenshots: { folder: null, recycleAfterRead: true },
 };
 
@@ -97,6 +97,7 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
       startMode: pick(mm.startMode, ["off", "mini"], base.minimap.startMode),
       holdToPeek: bool(mm.holdToPeek, base.minimap.holdToPeek),
       questMarkers: bool(mm.questMarkers, base.minimap.questMarkers),
+      questColor: typeof mm.questColor === "string" && /^#[0-9a-f]{6}$/i.test(mm.questColor) ? mm.questColor.toLowerCase() : base.minimap.questColor,
       bossMarkers: bool(mm.bossMarkers, base.minimap.bossMarkers),
       mineMarkers: bool(mm.mineMarkers, base.minimap.mineMarkers),
       sniperMarkers: bool(mm.sniperMarkers, base.minimap.sniperMarkers),

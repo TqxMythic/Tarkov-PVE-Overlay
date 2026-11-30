@@ -848,6 +848,7 @@ function applySettings(s: Settings) {
   root.setProperty("--scale", String(s.uiScale));
   root.setProperty("--mini", String(s.minimap.size));
   root.setProperty("--full", String(s.minimap.fullSize));
+  root.setProperty("--quest", s.minimap.questColor);
   if (!raid || raid.sessionMode === "unknown") $("mode").textContent = s.gameMode === "pve" ? "PVE" : "PVP";
   sourceEl.textContent = `${s.gameMode === "pve" ? "PVE" : "PVP"} prices from tarkov.dev`;
   $("hk-toggle").textContent = s.hotkeys.togglePanels;

@@ -87,6 +87,30 @@
     });
   }
 
+  // Quest spot colour: preset swatches plus a free colour picker.
+  const qcBox = $("questColor");
+  const qcPick = $<HTMLInputElement>("questColorPick");
+  qcBox.querySelectorAll<HTMLButtonElement>("button[data-c]").forEach((b) => (b.style.background = b.dataset.c!));
+  qcBox.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-c]");
+    if (b?.dataset.c) void save({ minimap: { questColor: b.dataset.c } });
+  });
+  qcPick.addEventListener("input", () => saveSoon("questColor", { minimap: { questColor: qcPick.value } }));
+
+  // "What's new": every version's changes in a pop-up.
+  const wn = $<HTMLDialogElement>("whatsNew");
+  $("whatsNewBtn").addEventListener("click", async () => {
+    const mine = await api.version().catch(() => "");
+    $("wnList").innerHTML = CHANGELOG.map(
+      (v) =>
+        `<article><h3>${escH(v.version)}${v.version === mine ? ' <span class="you">your version</span>' : ""}<small>${escH(v.date)}</small></h3>` +
+        `<ul>${v.changes.map((c) => `<li>${escH(c)}</li>`).join("")}</ul></article>`,
+    ).join("");
+    wn.showModal();
+  });
+  $("wnClose").addEventListener("click", () => wn.close());
+  wn.addEventListener("click", (e) => e.target === wn && wn.close());
+
   const displaySel = $<HTMLSelectElement>("display");
   displaySel.addEventListener("change", () => void save({ display: Number(displaySel.value) }));
 
@@ -194,6 +218,8 @@
       if (document.activeElement !== input) input.value = t.get(s) ?? "";
     }
     displaySel.value = String(s.display);
+    if (document.activeElement !== qcPick) qcPick.value = s.minimap.questColor;
+    qcBox.querySelectorAll<HTMLButtonElement>("button[data-c]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.c === s.minimap.questColor)));
     document.querySelectorAll<HTMLButtonElement>(".hotkey").forEach((b) => {
       if (b !== recording) b.textContent = s.hotkeys[b.dataset.k as keyof AppSettings["hotkeys"]];
     });
