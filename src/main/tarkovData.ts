@@ -23,9 +23,9 @@ const TARKOV_DEV_TIMEOUT_MS = 90_000; // the item file is ~17 MB
 /** One JSON file from tarkov.dev; returns its `data`. */
 export async function fetchJson<T = any>(mode: GameMode, file: string): Promise<T> {
   const res = await net.fetch(`${BASE}/${mode}/${file}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(TARKOV_DEV_TIMEOUT_MS) });
-  if (!res.ok) throw new Error(`tarkov.dev (${file}) answered ${res.status}`);
+  if (!res.ok) throw new Error(`data server (${file}) answered ${res.status}`);
   const json = (await res.json()) as { data?: T };
-  if (json?.data == null) throw new Error(`tarkov.dev (${file}) returned no data`);
+  if (json?.data == null) throw new Error(`data server (${file}) returned no data`);
   return json.data;
 }
 
@@ -68,7 +68,7 @@ const HOUR = 3600_000;
 
 async function must<T>(r: Promise<{ value: T | null; error: string | null }>): Promise<T> {
   const { value, error } = await r;
-  if (value == null) throw new Error(error ?? "tarkov.dev data unavailable");
+  if (value == null) throw new Error(error ?? "game data unavailable");
   return value;
 }
 

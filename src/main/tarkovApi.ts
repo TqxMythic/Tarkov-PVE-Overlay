@@ -74,7 +74,7 @@ async function searchPricesRaw(query: string, gameMode: GameMode, demo = false):
 
   try {
     const index = await getItems(gameMode);
-    if (!index.value) throw new Error(index.error ?? "tarkov.dev data unavailable");
+    if (!index.value) throw new Error(index.error ?? "game data unavailable");
     const [barters, tasks, game] = await Promise.all([getBarters(gameMode), getTasks(gameMode), getGame(gameMode)]);
     const rates = game.value?.flea ?? null;
     const items = searchItems(index.value, q, 6).map((it) => toPriceItem(withExtras(it, index.value!, barters.value ?? [], tasks.value ?? []), rates));
