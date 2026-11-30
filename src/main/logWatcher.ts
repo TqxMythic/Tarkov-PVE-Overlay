@@ -16,6 +16,11 @@ import { logIdToMapKey } from "./mapData";
 const POLL_MS = 1000;
 /** Backend calls the client makes when a raid is over (PVE "local" raids and offline raids). */
 const RAID_END_REQUESTS = ["/client/match/local/end", "/client/match/offline/end"];
+/**
+ * Calls the client makes once it's back in the menus (profile and quests are reloaded after every
+ * raid). They end a raid that ended without a result line, e.g. when the player died.
+ */
+const BACK_IN_MENU_REQUESTS = ["/client/game/profile/list", "/client/quest/list"];
 const RESCAN_FOLDER_MS = 10_000;
 /** A raid "in progress" older than this at startup is treated as stale. */
 const STALE_RAID_MS = 3 * 3600_000;
@@ -174,6 +179,9 @@ export class RaidParser {
         s.phase = "ended";
         s.endedAt = at;
       }
+    } else if (s.phase === "in-raid" && s.startedAt && at > s.startedAt && BACK_IN_MENU_REQUESTS.some((u) => raw.includes(u))) {
+      s.phase = "ended";
+      s.endedAt = at;
     }
 
     const changed = JSON.stringify(s) !== before;

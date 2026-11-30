@@ -40,6 +40,17 @@ assert.equal(p.line('not a log line'), false);
   r2.line(L('00:00.000', 'GameStarted').replace('14:', '17:'));
   r2.line(B('25:00.000', '/client/match/local/end'));
   assert.equal(r2.state.phase, 'in-raid');
+  // Died: no result line, but the menus reload the profile, which ends the raid.
+  const r3 = new RaidParser();
+  r3.line(L('00:00.000', 'GameStarted').replace('14:', '16:'));
+  r3.line(B('12:00.000', '/client/game/profile/list'));
+  assert.equal(r3.state.phase, 'ended', 'raid ends when the menus reload the profile');
+  assert.equal(r3.state.endedAt - r3.state.startedAt, 12 * 60 * 1000);
+  // ...but a profile load from before the raid (older line read late) doesn't.
+  const r4 = new RaidParser();
+  r4.line(L('00:00.000', 'GameStarted').replace('14:', '16:'));
+  r4.line(B('00:00.000', '/client/game/profile/list').replace('16:', '15:'));
+  assert.equal(r4.state.phase, 'in-raid');
 }
 console.log('parser: all assertions passed');
 
