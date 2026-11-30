@@ -1,6 +1,11 @@
 // Version history shown by the "What's new" button in Settings. Newest first.
 // Plain browser script (no imports), loaded before settings.js. Add an entry with every release.
 const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
+  { version: "0.3.2", date: "2026-11-30", changes: [
+    "When Battlestate posts a patch on Steam, the overlay's server refreshes the game data within the hour. For 2 days after, the between-raid panels say data may be a bit off (Settings → Patch day note).",
+    "Flea prices that suddenly jump or drop 5× are held back until the next hourly check confirms them, so one odd listing doesn't throw off the price check.",
+    "Quests, hideout upgrades and key spots are checked against the Tarkov wiki and against the previous day's data, so mistakes are found and fixed faster.",
+  ] },
   { version: "0.3.1", date: "2026-11-30", changes: [
     "Your quests, ticked steps, hideout levels and flea sales are backed up to the overlay's own server by themselves. On a new PC, type your backup code (Settings → Backup) once and everything comes back. You can turn the backup off.",
   ] },
