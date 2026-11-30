@@ -70,6 +70,7 @@ export interface Settings {
     /** Show where tracked quest steps happen on the mini and full map. */
     questMarkers: boolean;
     bossMarkers: boolean;
+    mineMarkers: boolean;
   };
   screenshots: {
     /** Leave null for Documents\Escape From Tarkov\Screenshots. */
@@ -123,12 +124,20 @@ export interface BossSpawn {
   z: number;
 }
 
+/** A minefield: its outline (game x, z corners) and middle. */
+export interface MineField {
+  x: number;
+  z: number;
+  outline: [number, number][];
+}
+
 export interface MapAssets {
   config: MapConfig;
   /** SVG markup, or null if it couldn't be downloaded. */
   svg: string | null;
   extracts: Extract[];
   bosses: BossSpawn[];
+  mines: MineField[];
 }
 
 /** "regular" is PVP. */

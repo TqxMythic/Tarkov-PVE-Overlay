@@ -32,6 +32,8 @@ r = applyFixes("maps", "pve", { maps: {}, extracts: { customs: [1] } }, [{ mode:
 assert.equal(r.applied, 1);
 assert.equal(r.data.bosses.customs[0].name, "Reshala");
 assert.deepEqual(r.data.extracts.customs, [1]);
+r = applyFixes("maps", "pve", { maps: {}, extracts: {} }, [{ mode: "both", dataset: "maps", target: "woods", patch: { mines: [{ x: 1, z: 1, outline: [[0, 0], [1, 0], [1, 1]] }] } }]);
+assert.equal(r.data.mines.woods.length, 1);
 
 r = applyFixes("hideout", "pve", [{ id: "s1", name: "Workbench" }], [{ mode: "pve", dataset: "hideout", target: "s1", patch: { _delete: true } }]);
 assert.deepEqual(r.data, []);

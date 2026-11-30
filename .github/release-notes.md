@@ -1,6 +1,6 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.1.9:** access keys are now checked online, and each new key works on one PC. Anyone already set up keeps working; nothing to re-enter. Also recent: boss spawn skulls on the map and minimap (Settings → Map to turn off).
+**New in 0.2.0:** minefields on the map and minimap: hatched outlines with a mine icon, from tarkov.dev (Settings → Map to turn off). Also recent: boss spawn skulls, and access keys checked online.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

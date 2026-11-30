@@ -1,7 +1,7 @@
 // Turns tarkov.dev's static JSON files (https://json.tarkov.dev/<mode>/<file>) into the shapes the
 // overlay uses. Those files reference everything by id and keep names in separate "<file>_en"
 // translation files, so each builder joins them here. No Electron imports, so tests can run it.
-import type { BossSpawn, Extract } from "../shared/types";
+import type { BossSpawn, Extract, MineField } from "../shared/types";
 import type { AmmoInfo, CraftInfo, StationInfo, TaskInfo } from "./tarkovData";
 
 type Dict<T = any> = Record<string, T>;
@@ -114,6 +114,31 @@ export interface MapMeta {
   extracts: Dict<Extract[]>;
   /** normalizedName → places bosses can spawn (missing in data saved before 0.1.7). */
   bosses?: Dict<BossSpawn[]>;
+  /** normalizedName → minefields (missing in data saved before 0.2.0). */
+  mines?: Dict<MineField[]>;
+}
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/** Minefield outlines on a map (tarkov.dev's hazards of type "minefield"). */
+export function buildMines(m: any): MineField[] {
+  const out: MineField[] = [];
+  const seen = new Set<string>();
+  for (const h of list(m?.hazards)) {
+    if (h?.hazardType !== "minefield") continue;
+    const outline = list(h.outline)
+      .filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z))
+      .map((p) => [r1(p.x), r1(p.z)] as [number, number]);
+    if (outline.length < 3) continue;
+    const key = outline.map((p) => p.join(",")).join(";");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const c = h.position && Number.isFinite(h.position.x) && Number.isFinite(h.position.z)
+      ? [h.position.x, h.position.z]
+      : [outline.reduce((a, p) => a + p[0], 0) / outline.length, outline.reduce((a, p) => a + p[1], 0) / outline.length];
+    out.push({ x: r1(c[0]), z: r1(c[1]), outline });
+  }
+  return out;
 }
 
 // Bosses and boss-like spawns worth a marker; regular PMC/Rogue/raider spawns are left out.
@@ -145,7 +170,7 @@ export function buildBosses(m: any, en: Lang | undefined): BossSpawn[] {
 }
 
 export function buildMaps(maps: Dict | undefined, en: Lang | undefined): MapMeta {
-  const out: MapMeta = { maps: {}, extracts: {}, bosses: {} };
+  const out: MapMeta = { maps: {}, extracts: {}, bosses: {}, mines: {} };
   for (const m of list(maps)) {
     if (!m?.id || !m.normalizedName) continue;
     out.maps[m.id] = { name: tr(en, m.name), normalizedName: m.normalizedName };
@@ -153,6 +178,7 @@ export function buildMaps(maps: Dict | undefined, en: Lang | undefined): MapMeta
       .filter((e) => e?.position && Number.isFinite(e.position.x) && Number.isFinite(e.position.z))
       .map((e) => ({ name: tr(en, e.name), faction: e.faction ?? "shared", x: e.position.x, z: e.position.z }));
     out.bosses![m.normalizedName] = buildBosses(m, en);
+    out.mines![m.normalizedName] = buildMines(m);
   }
   return out;
 }

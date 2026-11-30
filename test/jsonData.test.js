@@ -48,6 +48,11 @@ assert.deepEqual(BS[0], { name: "Reshala", chance: 0.75, zone: "ZoneDorm", x: 20
 assert.deepEqual(BS[1], { name: "Reshala", chance: 0.75, zone: "Stronghold", x: 2, z: 1 });
 assert.equal(BS[2].name, "Cultist Priest");
 assert.deepEqual(J.buildMaps({ m: { id: "m", name: "x", ...bossMap } }, {}).bosses.customs.length, 3);
+
+// Minefields: outlines from hazards of type minefield; duplicates and other hazards dropped.
+const field = { hazardType: "minefield", position: { x: 5, z: 6 }, outline: [{ x: 0, z: 0 }, { x: 10.04, z: 0 }, { x: 10, z: 12 }] };
+const MN = J.buildMines({ hazards: [field, field, { hazardType: "sniper", outline: field.outline }, { hazardType: "minefield", outline: [{ x: 1, z: 1 }] }] });
+assert.deepEqual(MN, [{ x: 5, z: 6, outline: [[0, 0], [10, 0], [10, 12]] }]);
 assert.deepEqual(M.maps.m1, { name: "Customs", normalizedName: "customs" });
 assert.deepEqual(M.extracts.customs, [{ name: "Railroad", faction: "pmc", x: 1, z: 2 }]);
 

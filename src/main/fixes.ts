@@ -43,10 +43,11 @@ export function applyFixes<T>(dataset: string, mode: "pve" | "regular", data: T,
     if (f.enabled === false || f.dataset !== dataset || (f.mode !== "both" && f.mode !== mode) || !isObj(f.patch) || !f.target) continue;
     if (dataset === "maps") {
       // maps: { maps, extracts: {normalizedName → Extract[]}, bosses: {normalizedName → BossSpawn[]} };
-      // a fix replaces a map's extracts and/or boss spawns.
-      if (!Array.isArray(f.patch.extracts) && !Array.isArray(f.patch.bosses)) continue;
+      // a fix replaces a map's extracts, boss spawns and/or minefields.
+      if (!Array.isArray(f.patch.extracts) && !Array.isArray(f.patch.bosses) && !Array.isArray(f.patch.mines)) continue;
       if (Array.isArray(f.patch.extracts)) out = { ...out, extracts: { ...out.extracts, [f.target]: f.patch.extracts } };
       if (Array.isArray(f.patch.bosses)) out = { ...out, bosses: { ...(out.bosses ?? {}), [f.target]: f.patch.bosses } };
+      if (Array.isArray(f.patch.mines)) out = { ...out, mines: { ...(out.mines ?? {}), [f.target]: f.patch.mines } };
     } else if (dataset === "tasks" && f.target.includes("/")) {
       const [taskId, objId] = f.target.split("/");
       const t = (out as any[]).find((x) => x?.id === taskId);

@@ -372,6 +372,40 @@ function placeBosses(layer: HTMLElement, cfg: Cfg, box: ReturnType<typeof mapBox
   }
 }
 
+const MINE_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 18.5 17.5H1.5Z" fill="#e0a43a" stroke="#0c0d0c" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="12.6" r="3" fill="#0c0d0c"/><path d="M10 7.2v2.4M6.4 9.4l1.4 1.3M13.6 9.4l-1.4 1.3" stroke="#0c0d0c" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+
+/** Minefields: a hatched outline, plus a mine icon where the field is big enough to hold one. */
+function placeMines(layer: HTMLElement, cfg: Cfg, box: ReturnType<typeof mapBox>, k: number, mines: MapAssets["mines"], w: number, h: number) {
+  if (currentSettings?.minimap.mineMarkers === false || !mines?.length) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "mines");
+  svg.setAttribute("width", String(w));
+  svg.setAttribute("height", String(h));
+  svg.innerHTML = `<defs><pattern id="minehatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.2" height="6" fill="rgba(224,164,58,.38)"/></pattern></defs>`;
+  for (const m of mines) {
+    const pts = m.outline.map(([x, z]) => {
+      const [sx, sy] = project(cfg, x, z);
+      return [(sx - box.minX) * k, (sy - box.minY) * k];
+    });
+    const poly = document.createElementNS(NS, "polygon");
+    poly.setAttribute("points", pts.map((p) => p.join(",")).join(" "));
+    svg.appendChild(poly);
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    if (Math.max(...xs) - Math.min(...xs) < 14 && Math.max(...ys) - Math.min(...ys) < 14) continue;
+    const [cx, cy] = project(cfg, m.x, m.z);
+    const icon = document.createElement("div");
+    icon.className = "mine";
+    icon.title = "Minefield";
+    icon.style.left = `${(cx - box.minX) * k}px`;
+    icon.style.top = `${(cy - box.minY) * k}px`;
+    icon.innerHTML = MINE_SVG;
+    layer.appendChild(icon);
+  }
+  layer.appendChild(svg);
+}
+
 function activeMapKey(): string | null {
   return fix?.mapKey ?? raid?.mapKey ?? null;
 }
@@ -402,7 +436,7 @@ function mapLayer(view: HTMLElement, a: MapAssets, w: number, h: number): HTMLDi
   const layer = entry.layer;
   layer.style.width = `${w}px`;
   layer.style.height = `${h}px`;
-  layer.querySelectorAll(".exfil, .me, .qspot, .boss").forEach((n) => n.remove());
+  layer.querySelectorAll(".exfil, .me, .qspot, .boss, .mine, svg.mines").forEach((n) => n.remove());
   view.querySelectorAll(":scope > .me, :scope > .nomap").forEach((n) => n.remove());
   return layer;
 }
@@ -474,6 +508,7 @@ function renderMap() {
       dot.style.top = `${(ey - box.minY) * k}px`;
       layer.appendChild(dot);
     }
+    placeMines(layer, cfg, box, k, assets.mines, box.w * k, box.h * k);
     placeBosses(layer, cfg, box, k, bosses, false);
     placeSpots(layer, cfg, box, k, spots, false, nearQ);
     const me = document.createElement("div");
@@ -504,6 +539,7 @@ function renderMap() {
     dot.innerHTML = `<span>${esc(e.name)}</span>`;
     layer.appendChild(dot);
   }
+  placeMines(layer, cfg, box, k, assets.mines, W, box.h * k);
   placeBosses(layer, cfg, box, k, bosses, true);
   placeSpots(layer, cfg, box, k, spots, true, nearQ);
   if (hasFix) {

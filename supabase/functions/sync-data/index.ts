@@ -53,6 +53,22 @@ function buildItems(items, en, traders) {
   }
   return out;
 }
+var r1 = (n) => Math.round(n * 10) / 10;
+function buildMines(m) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const h of list(m?.hazards)) {
+    if (h?.hazardType !== "minefield") continue;
+    const outline = list(h.outline).filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z)).map((p) => [r1(p.x), r1(p.z)]);
+    if (outline.length < 3) continue;
+    const key = outline.map((p) => p.join(",")).join(";");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const c = h.position && Number.isFinite(h.position.x) && Number.isFinite(h.position.z) ? [h.position.x, h.position.z] : [outline.reduce((a, p) => a + p[0], 0) / outline.length, outline.reduce((a, p) => a + p[1], 0) / outline.length];
+    out.push({ x: r1(c[0]), z: r1(c[1]), outline });
+  }
+  return out;
+}
 var BOSS_MOB = /^(boss|infectedTagilla$|sectantPriest$)/;
 var mid = (ps) => {
   const ok = ps.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z));
@@ -78,12 +94,13 @@ function buildBosses(m, en) {
   return [...out.values()];
 }
 function buildMaps(maps, en) {
-  const out = { maps: {}, extracts: {}, bosses: {} };
+  const out = { maps: {}, extracts: {}, bosses: {}, mines: {} };
   for (const m of list(maps)) {
     if (!m?.id || !m.normalizedName) continue;
     out.maps[m.id] = { name: tr(en, m.name), normalizedName: m.normalizedName };
     out.extracts[m.normalizedName] = list(m.extracts).filter((e) => e?.position && Number.isFinite(e.position.x) && Number.isFinite(e.position.z)).map((e) => ({ name: tr(en, e.name), faction: e.faction ?? "shared", x: e.position.x, z: e.position.z }));
     out.bosses[m.normalizedName] = buildBosses(m, en);
+    out.mines[m.normalizedName] = buildMines(m);
   }
   return out;
 }
@@ -187,9 +204,10 @@ function applyFixes(dataset, mode, data, fixes) {
   for (const f of fixes) {
     if (f.enabled === false || f.dataset !== dataset || f.mode !== "both" && f.mode !== mode || !isObj(f.patch) || !f.target) continue;
     if (dataset === "maps") {
-      if (!Array.isArray(f.patch.extracts) && !Array.isArray(f.patch.bosses)) continue;
+      if (!Array.isArray(f.patch.extracts) && !Array.isArray(f.patch.bosses) && !Array.isArray(f.patch.mines)) continue;
       if (Array.isArray(f.patch.extracts)) out = { ...out, extracts: { ...out.extracts, [f.target]: f.patch.extracts } };
       if (Array.isArray(f.patch.bosses)) out = { ...out, bosses: { ...out.bosses ?? {}, [f.target]: f.patch.bosses } };
+      if (Array.isArray(f.patch.mines)) out = { ...out, mines: { ...out.mines ?? {}, [f.target]: f.patch.mines } };
     } else if (dataset === "tasks" && f.target.includes("/")) {
       const [taskId, objId] = f.target.split("/");
       const t = out.find((x) => x?.id === taskId);
