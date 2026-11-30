@@ -7,7 +7,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gameMode: "pve",
   panelOpacity: 0.8,
   uiScale: 1,
-  show: { clock: true, banner: true, betweenAuto: true, tracker: true, traders: true, goons: true, fleaFee: true, scavTimer: true },
+  show: { clock: true, banner: true, betweenAuto: true, tracker: true, traders: true, goons: true, fleaFee: true, scavTimer: true, patchNotice: true },
   tracker: { onlyThisMap: true, autoTrack: false },
   hotkeys: {
     togglePanels: "F7",
@@ -79,6 +79,7 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
       goons: bool(show.goons, base.show.goons),
       fleaFee: bool(show.fleaFee, base.show.fleaFee),
       scavTimer: bool(show.scavTimer, base.show.scavTimer),
+      patchNotice: bool(show.patchNotice, base.show.patchNotice),
     },
     tracker: {
       onlyThisMap: bool(tr.onlyThisMap, base.tracker.onlyThisMap),

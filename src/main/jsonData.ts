@@ -471,6 +471,8 @@ export interface GameInfo {
   scavCooldownSeconds: number | null;
   /** Newest first; map is the tarkov.dev normalizedName (e.g. "customs"). */
   goons: { map: string; mapName: string; at: number }[];
+  /** The newest game patch BSG announced on Steam (our database only; missing when read from tarkov.dev). */
+  patch?: { title: string; url: string; at: number } | null;
 }
 
 /** Builds GameInfo from the traders file, the items file (fleaMarket, settings) and the maps file. */

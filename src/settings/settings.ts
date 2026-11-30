@@ -76,6 +76,7 @@
     { id: "showGoons", get: (s) => s.show.goons, patch: (v) => ({ show: { goons: v } }) },
     { id: "showFleaFee", get: (s) => s.show.fleaFee, patch: (v) => ({ show: { fleaFee: v } }) },
     { id: "showScavTimer", get: (s) => s.show.scavTimer, patch: (v) => ({ show: { scavTimer: v } }) },
+    { id: "showPatchNotice", get: (s) => s.show.patchNotice, patch: (v) => ({ show: { patchNotice: v } }) },
     { id: "onlyThisMap", get: (s) => s.tracker.onlyThisMap, patch: (v) => ({ tracker: { onlyThisMap: v } }) },
     { id: "autoTrack", get: (s) => s.tracker.autoTrack, patch: (v) => ({ tracker: { autoTrack: v } }) },
     { id: "startWithWindows", get: (s) => s.startWithWindows, patch: (v) => ({ startWithWindows: v }) },

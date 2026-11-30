@@ -1,6 +1,6 @@
 {
   "name": "tarkov-pve-overlay",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Transparent, click-through Tarkov PVE overlay with a PVE price checker (tarkov.dev data).",
   "main": "dist/main/main.js",
   "private": true,
@@ -10,7 +10,7 @@
     "demo": "npm run build && electron . --demo",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dist": "npm run build && electron-builder --win nsis portable",
-    "test": "npm run build && node test/logParser.test.js && node test/screenshotName.test.js && node test/jsonData.test.js && node test/fixes.test.js && node test/crafts.test.js && node test/quests.test.js && node test/hideout.test.js && node test/holdKey.test.js && node test/priceCheck.test.js && node test/dataCache.test.js && node test/dataFallback.test.js && node test/mapMath.test.js && node test/settings.test.js && node test/v030.test.js && node test/backup.test.js",
+    "test": "npm run build && node test/logParser.test.js && node test/screenshotName.test.js && node test/jsonData.test.js && node test/fixes.test.js && node test/crafts.test.js && node test/quests.test.js && node test/hideout.test.js && node test/holdKey.test.js && node test/priceCheck.test.js && node test/dataCache.test.js && node test/dataFallback.test.js && node test/mapMath.test.js && node test/settings.test.js && node test/v030.test.js && node test/backup.test.js && node test/dataChecks.test.js",
     "dist:portable": "npm run build && electron-builder --win portable",
     "code": "node scripts/access-code.mjs"
   },
