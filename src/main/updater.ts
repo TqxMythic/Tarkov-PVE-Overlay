@@ -96,6 +96,7 @@ function startInstalled() {
   const { autoUpdater } = require("electron-updater") as typeof import("electron-updater");
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.disableWebInstaller = true;
   autoUpdater.on("update-downloaded", (info) => {
     installNow = () => autoUpdater.quitAndInstall(true, true);
     set({ status: "ready", version: info.version }, `Version ${info.version} is ready. It installs the next time the overlay closes, or restart it from the tray.`);

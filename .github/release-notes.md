@@ -1,6 +1,8 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.3.3:** small wording tidy-ups.
+**New in 0.3.4:** fixed the raid timer sometimes running on after a raid ended (extract, death or MIA) in long play sessions, until the overlay was restarted.
+
+**0.3.3:** small wording tidy-ups.
 
 **New in 0.3.2:** more accurate data.
 - The overlay's server now checks Battlestate's Steam announcements every hour. When a patch lands, it refreshes the game data right away, and for 2 days the between-raid panels say data may be a bit off (you can turn that note off in Settings).

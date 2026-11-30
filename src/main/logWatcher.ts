@@ -350,7 +350,10 @@ export class LogWatcher extends EventEmitter {
   private lastRescan = 0;
   private busy = false;
 
-  constructor(private customLogsPath: string | null) {
+  constructor(
+    private customLogsPath: string | null,
+    private rescanMs = RESCAN_FOLDER_MS,
+  ) {
     super();
   }
 
@@ -414,11 +417,18 @@ export class LogWatcher extends EventEmitter {
     this.busy = true;
     try {
       let changed = false;
-      if (Date.now() - this.lastRescan > RESCAN_FOLDER_MS) changed = await this.rescan(this.parser.state.logsPath, false);
+      if (Date.now() - this.lastRescan > this.rescanMs) changed = await this.rescan(this.parser.state.logsPath, false);
       for (const t of this.tails) if (await this.readNew(t)) changed = true;
       // Health checks start once the backlog is read: before that, lines from different files
       // arrive out of order.
       if (!this.parser.live && this.tails.every((t) => t.caughtUp)) this.parser.live = true;
+      // Safety net: no PVE or PVP raid lasts this long, so the end was missed (e.g. the game closed).
+      const s = this.parser.state;
+      if (s.phase === "in-raid" && s.startedAt && Date.now() - s.startedAt > STALE_RAID_MS) {
+        s.phase = "idle";
+        s.updatedAt = Date.now();
+        changed = true;
+      }
       if (changed) this.emit("state", this.state);
     } catch (err) {
       console.warn("Log watcher:", err);
@@ -431,7 +441,20 @@ export class LogWatcher extends EventEmitter {
   private async rescan(logsPath: string, initial: boolean): Promise<boolean> {
     this.lastRescan = Date.now();
     const latest = await latestLogFolder(logsPath);
-    if (!latest || latest === this.folder) return false;
+    if (!latest) return false;
+    if (latest === this.folder) {
+      // Tarkov starts a new numbered file (backend_001.log, …) when a log grows large. The raid-end
+      // calls are in the backend log, so a long session used to lose them until the overlay restarted.
+      const known = new Set(this.tails.map((t) => t.path));
+      const added = (await findLogFiles(latest)).filter((p) => !known.has(p)).sort();
+      let changed = false;
+      for (const path of added) {
+        const t: Tail = { path, offset: 0, rest: "", decoder: new StringDecoder("utf8"), caughtUp: false };
+        this.tails.push(t);
+        if (await this.readNew(t)) changed = true;
+      }
+      return changed;
+    }
     this.folder = latest;
     const files = await findLogFiles(latest);
     // On first start, read the existing files to catch up on mode and the last raid.

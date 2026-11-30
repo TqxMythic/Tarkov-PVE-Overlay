@@ -40,9 +40,10 @@ export function redact(text: string): string {
 }
 
 /** Plain-text report: versions, settings, raid state, recent console lines. */
-export function diagnostics(parts: { settings: unknown; raid: unknown }): string {
+export function diagnostics(parts: { settings: unknown; raid: unknown; update?: unknown }): string {
+  const install = !app.isPackaged ? "from source" : process.env.PORTABLE_EXECUTABLE_FILE ? "portable .exe" : "installed";
   const head = [
-    `Tarkov PVE Overlay ${app.getVersion()}${app.isPackaged ? "" : " (from source)"}`,
+    `Tarkov PVE Overlay ${app.getVersion()} (${install}) · update: ${safeJson(parts.update ?? null)}`,
     `Windows ${release()} · ${process.arch} · Electron ${process.versions.electron}`,
     `Sent ${new Date().toISOString()}`,
   ];

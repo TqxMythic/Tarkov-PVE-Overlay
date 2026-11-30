@@ -606,7 +606,7 @@ ipcMain.handle("settings-ui:feedback-send", async (e, input: unknown) => {
     about: typeof i.about === "string" ? i.about.slice(0, 120) : "",
     diagnostics: i.diagnostics === true,
   };
-  const diag = form.diagnostics ? diagnostics({ settings, raid: logWatcher?.state ?? null }) : null;
+  const diag = form.diagnostics ? diagnostics({ settings, raid: logWatcher?.state ?? null, update: updateState() }) : null;
   const res = await sendFeedback(form, feedbackShot ? { type: feedbackShot.type, data: feedbackShot.data } : null, diag);
   if (res.ok) feedbackShot = null;
   return res;
