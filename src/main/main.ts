@@ -18,7 +18,7 @@ import { newSquadCode, Squad } from "./squad";
 import { ProgressBackup } from "./progressBackup";
 import { SUPABASE_KEY, SUPABASE_URL } from "./dbConfig";
 import { machineId } from "./access";
-import { checkNow, openDownload, restartToUpdate, startUpdates, updateState } from "./updater";
+import { checkNow, handleUpdatePrompt, openDownload, restartToUpdate, startUpdates, updateState } from "./updater";
 import { TapOrHold, acceleratorToVk, keyStateReader } from "./holdKey";
 import { checkIn, isUnlocked, loadCodeHashes, tryUnlock } from "./access";
 import { captureConsole, diagnostics } from "./diag";
@@ -343,6 +343,11 @@ function startLogWatcher() {
       if (s.phase === "ended" && settings.show.betweenAuto) setBetweenVisible(true);
       if (["loading", "matching", "starting", "in-raid"].includes(s.phase) && betweenVisible) setBetweenVisible(false);
     }
+    // Out of a raid again: a good moment to offer a downloaded update ("Later" waits for this).
+    if (prevPhase && s.phase !== prevPhase && (s.phase === "ended" || s.phase === "idle")) {
+      if (updateState().status !== "none") updatePromptDue = true;
+      setTimeout(maybePromptUpdate, 4000);
+    }
     prevPhase = s.phase;
     betweenChanged();
   });
@@ -552,6 +557,39 @@ ipcMain.on("settings-ui:test-sound", (e) => {
 ipcMain.handle("settings-ui:squad-new", (e) => (fromSettingsWin(e) ? newSquadCode() : ""));
 ipcMain.handle("settings-ui:backup-status", (e) => (fromSettingsWin(e) && backup ? backup.sync() : { ok: false, message: "Not allowed." }));
 ipcMain.handle("settings-ui:squad-status", (e) => (fromSettingsWin(e) && squad ? squad.sync() : null));
+
+// ---- "Update ready" pop-up ---------------------------------------------------------------------
+// Never over a raid: only while the game is in its menus (or not running). "Later" asks again the
+// next time a raid ends.
+const BUSY_PHASES = ["loading", "matching", "starting", "in-raid"];
+let updatePromptDue = false;
+let updatePromptOpen = false;
+
+async function maybePromptUpdate() {
+  const up = updateState();
+  if (!updatePromptDue || updatePromptOpen || up.status === "none") return;
+  if (BUSY_PHASES.includes(logWatcher?.state.phase ?? "idle")) return;
+  updatePromptDue = false;
+  updatePromptOpen = true;
+  const ready = up.status === "ready";
+  try {
+    const r = await dialog.showMessageBox({
+      type: "info",
+      title: "Tarkov PVE Overlay",
+      message: ready ? `Version ${up.version} is ready to install` : `Version ${up.version} is out`,
+      detail: ready
+        ? "Restarting the overlay takes a few seconds. Later: it installs when the overlay closes, and you'll be asked again after your next raid."
+        : "This portable version can't update itself. Download the new one, or be asked again after your next raid.",
+      buttons: [ready ? "Restart now" : "Download", "Later"],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (r.response === 0) (ready ? restartToUpdate : openDownload)();
+  } finally {
+    updatePromptOpen = false;
+  }
+}
 
 // ---- Send feedback (form lives in the Settings window) -----------------------------------------
 let feedbackShot: { name: string; type: string; data: string } | null = null;
@@ -778,7 +816,14 @@ function startApp() {
   startLogWatcher();
   startScreenshotWatcher();
   applyLoginItem();
-  startUpdates(refreshTrayMenu);
+  handleUpdatePrompt();
+  startUpdates((s) => {
+    refreshTrayMenu();
+    if (s.status !== "none") {
+      updatePromptDue = true;
+      maybePromptUpdate();
+    }
+  });
   // First run: open Settings so new players see what's there (and where the overlay lives: the tray).
   if (firstRun && !DEMO) openSettingsWindow();
   if (DEMO) win.webContents.once("did-finish-load", () => setTimeout(startDemo, 300));

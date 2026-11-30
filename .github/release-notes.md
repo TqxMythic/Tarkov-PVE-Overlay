@@ -1,6 +1,8 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.3.4:** fixed the raid timer sometimes running on after a raid ended (extract, death or MIA) in long play sessions, until the overlay was restarted.
+**New in 0.3.5:** when an update is ready, a pop-up asks to **Restart now** or **Later**, only between raids, never during one.
+
+**0.3.4:** fixed the raid timer sometimes running on after a raid ended (extract, death or MIA) in long play sessions, until the overlay was restarted.
 
 **0.3.3:** small wording tidy-ups.
 

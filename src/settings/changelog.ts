@@ -1,6 +1,9 @@
 // Version history shown by the "What's new" button in Settings. Newest first.
 // Plain browser script (no imports), loaded before settings.js. Add an entry with every release.
 const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
+  { version: "0.3.5", date: "2026-11-30", changes: [
+    "When an update has downloaded, a pop-up asks to Restart now or Later. It never shows during a raid or while loading into one; Later asks again after your next raid.",
+  ] },
   { version: "0.3.4", date: "2026-11-30", changes: [
     "Fixed: after a long play session the raid timer could keep running after a raid ended (extract, death or MIA) until you restarted the overlay. The game starts a new log file once one gets big, and the overlay now follows it.",
     "A raid that somehow never ends is cleared after 3 hours.",

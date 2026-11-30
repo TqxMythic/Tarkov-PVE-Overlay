@@ -21,6 +21,9 @@ let installNow: (() => void) | null = null;
 let checkInstalled: (() => Promise<string | null>) | null = null;
 
 export const updateState = () => state;
+let promptHandled = false;
+/** The app shows its own update pop-up, so skip the Windows notification. */
+export const handleUpdatePrompt = () => (promptHandled = true);
 
 /** Newer if any of major.minor.patch is higher. */
 export function isNewer(latest: string, current: string): boolean {
@@ -34,6 +37,8 @@ function set(next: UpdateState, body: string, click?: () => void) {
   if (state.status === next.status && state.version === next.version) return;
   state = next;
   onChange(state);
+  // The overlay asks with its own "Restart now / Later" pop-up, held back until you're out of a raid.
+  if (promptHandled) return;
   if (Notification.isSupported()) {
     const n = new Notification({ title: "Tarkov PVE Overlay", body });
     if (click) n.on("click", click);
