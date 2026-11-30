@@ -991,7 +991,10 @@ async function refreshBetween() {
     $("bw-last").innerHTML = `<div class="row"><span class="k">Queue · load · raid</span><span class="num">${t(last.queueSeconds)} · ${t(last.loadSeconds)} · ${t(last.raidSeconds)}</span></div>
       <div class="row"><span class="k">Quests completed today</span><span>${q.finishedToday}</span></div>`;
   }
-  $("bw-error").textContent = d.error ? `tarkov.dev: ${d.error} (showing saved data)` : "";
+  const patchNote = d.patch && currentSettings?.show.patchNotice !== false
+    ? `${d.patch.title}, ${agoMin(d.patch.at)}: quest and price data may be a bit off for a day or two. Spot something wrong? Send feedback.`
+    : "";
+  $("bw-error").textContent = [d.error ? `tarkov.dev: ${d.error} (showing saved data)` : "", patchNote].filter(Boolean).join(" · ");
 }
 
 window.overlay.onBetweenVisible((v) => {

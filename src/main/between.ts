@@ -75,6 +75,7 @@ export async function buildBetween(mode: GameMode, progress: Progress, raid: Rai
     .map((t) => ({ name: t.name, resetAt: t.resetTime! }))
     .sort((a, b) => Date.parse(a.resetAt) - Date.parse(b.resetAt));
   const goons = (game?.goons ?? []).slice(0, 5).map((g) => ({ mapName: g.mapName, at: g.at }));
+  const patch = recentPatch(game?.patch);
 
   return {
     mode,
@@ -102,8 +103,15 @@ export async function buildBetween(mode: GameMode, progress: Progress, raid: Rai
     goons,
     scavReadyAt: p.scavReadyAt && p.scavReadyAt > Date.now() ? p.scavReadyAt : null,
     squad,
+    patch,
     error: errors.length ? errors[0] : null,
   };
+}
+
+/** The game patch to mention in the panels: one BSG posted in the last 2 days, else null. */
+export function recentPatch(p: { title: string; at: number } | null | undefined, now = Date.now()): BetweenData["patch"] {
+  if (!p || typeof p.title !== "string" || !Number.isFinite(p.at)) return null;
+  return now - p.at >= 0 && now - p.at < 2 * 86400_000 ? { title: p.title, at: p.at } : null;
 }
 
 /** Profit per hour: rewards at their best sell price minus inputs at their cheapest buy price. Tools aren't used up. */

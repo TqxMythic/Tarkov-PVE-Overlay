@@ -1,10 +1,11 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.3.1:** your progress follows you.
-- Quests, ticked steps, hideout levels and flea sales are backed up to the overlay's own server by themselves.
-- On a new PC, enter your backup code in Settings → Backup once and everything comes back. The backup can be turned off.
+**New in 0.3.2:** more accurate data.
+- The overlay's server now checks Battlestate's Steam announcements every hour. When a patch lands, it refreshes the game data right away, and for 2 days the between-raid panels say data may be a bit off (you can turn that note off in Settings).
+- Flea prices that suddenly jump or drop 5× are held back for an hour until they're confirmed, so one bad listing doesn't throw off the price check.
+- Quests, hideout upgrades and key locks are compared with the Tarkov wiki and with the previous copy every day, so mistakes get spotted and fixed faster.
 
-Also new in 0.3.0: squads, raid found / starting chimes, scav timer, failed quest reminders, trader restocks and Goons sightings, the flea fee in the price check, and a route trail on the map. Every extra can be turned off in Settings.
+Also new in 0.3.1: your progress is backed up by itself (Settings → Backup). In 0.3.0: squads, raid found / starting chimes, scav timer, failed quest reminders, trader restocks and Goons sightings, the flea fee in the price check, and a route trail on the map. Every extra can be turned off in Settings.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

@@ -55,3 +55,26 @@ access-codes.json (scripts/access-code.mjs) is now only an offline fallback for 
 `public.progress_sync` (anon key, activated PCs only) keeps each player's progress in
 `private.progress_backups`, keyed by the SHA-256 of their private backup code (the code itself never
 leaves their PC). Backups unused for a year are removed.
+
+## 0.3.2: accuracy checks (`v032-setup.sql`)
+
+- **Patch watcher.** Edge Function `patch-watch` (plain file) runs hourly at :07 (pg_cron `patch-watch`). It reads
+  BSG's Steam announcements for Escape from Tarkov (app 3932890) and the PVE Zone (4091290) through the public
+  Steam Web API and saves patch / hotfix / wipe / maintenance posts to `public.game_patches` (title, link, date).
+  A new one posted in the last 3 days makes `patch_put` call `sync-data` for both modes, and `sync-data` lets that
+  call through its 45-minute wait once. The newest patch goes into the `game` dataset (`patch`), and the app shows
+  a note in the F8 panels for 2 days (setting `show.patchNotice`).
+- **Change watch.** `sync-data` keeps a fingerprint of every quest (level, trader, items, kill counts), hideout
+  level and key lock in `private.sync_state`. Differences since the last sync go to `private.data_checks`
+  (`after_patch` is true when BSG posted a patch in the last 3 days, so the change is expected).
+- **Price spike guard.** A flea price (24 h average, or last low) that moved 5× or more since the last sync is kept at
+  the old value until the next sync sees the same new price (or 6 hours pass). Items under 2,000 ₽ aren't held. Held
+  prices are listed in `private.data_checks` too. The daily backups keep 14 days of prices if you need to look back.
+- **Wiki compare.** `wiki-watch` (now bundled like `sync-data`: edit `main.ts`, run `node scripts/build-edge.mjs`,
+  deploy `index.ts`) reads every quest page it can match and compares the giver, items to find / hand over and kill
+  counts with ours. Disagreements are `wiki-differs` rows in `wiki_watch` (facts only, no wiki text).
+
+Everything to look at is in one list: `select * from private.to_review;`
+Mark one done with `update private.data_checks set reviewed = true where id = 123;` or
+`update public.wiki_watch set reviewed = true where id = 45;`. To fix the data, add a row to `public.fixes`
+(or accept a feedback suggestion) as before.

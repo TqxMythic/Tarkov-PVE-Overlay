@@ -5,10 +5,16 @@
 // Our copy outlives tarkov.dev: a download that fails keeps the rows we have, a dataset that shrinks
 // by more than 15% (a broken or half-empty file) isn't saved, and a dataset put on hold
 // (private.restore_dataset) isn't touched. Daily backups: private.dataset_backups.
+//
+// Accuracy checks (0.3.2, src/main/dataChecks.ts): flea prices that jump 5x in an hour are held until
+// the next sync confirms them, and changes to quests, hideout levels and key locks since the last
+// sync go to private.data_checks for review (marked "after patch" when BSG posted a patch in the
+// last 3 days). A patch found by patch-watch lets the next call skip the 45-minute wait once.
 // Deployed as a bundle (scripts/build-edge.mjs) because it shares the builders with the app.
 import { buildBarters, buildGame, buildHideout, buildItems, buildMaps, buildPrices, buildTasks, buildTraders } from "../../../src/main/jsonData.ts";
 import { datasetSize, shrankTooMuch } from "../../../src/main/syncGuard.ts";
 import { applyFixes, type Fix } from "../../../src/main/fixes.ts";
+import { diffDigest, guardPrices, hideoutDigest, lockDigest, taskDigest, type Change, type Digest, type Suspect } from "../../../src/main/dataChecks.ts";
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void };
 
@@ -29,10 +35,25 @@ Deno.serve(async (req) => {
   if (mode !== "pve" && mode !== "regular") return json({ error: "mode must be pve or regular" }, 400);
   const last = await db(`datasets?select=updated_at&mode=eq.${mode}&name=eq.items`).then((r) => r.json()).catch(() => []);
   const at = Date.parse(last?.[0]?.updated_at ?? "");
-  if (Number.isFinite(at) && Date.now() - at < MIN_GAP_MS) return json({ mode, skipped: "updated recently", updated_at: last[0].updated_at });
+  // Newest patch BSG posted on Steam (patch-watch fills game_patches).
+  const patchRow: { title: string; url: string; posted_at: string; found_at: string } | undefined = await db("game_patches?select=title,url,posted_at,found_at&order=posted_at.desc&limit=1")
+    .then((r) => (r.ok ? r.json() : []))
+    .then((r) => r[0])
+    .catch(() => undefined);
+  const patchFound = Date.parse(patchRow?.found_at ?? "");
+  const patchAt = Date.parse(patchRow?.posted_at ?? "");
+  const newPatch = Number.isFinite(patchFound) && (!Number.isFinite(at) || patchFound > at) && Date.now() - patchFound < 6 * 3600_000 && Date.now() - patchAt < 3 * 86400_000;
+  if (Number.isFinite(at) && Date.now() - at < MIN_GAP_MS && !newPatch) return json({ mode, skipped: "updated recently", updated_at: last[0].updated_at });
+  const patch = patchRow && Number.isFinite(patchAt) ? { title: patchRow.title, url: patchRow.url, at: patchAt } : null;
+  const afterPatch = !!patch && Date.now() - patch.at < 3 * 86400_000;
 
   try {
     const fixes: Fix[] = await db("fixes?select=*&enabled=eq.true&order=id").then((r) => (r.ok ? r.json() : []));
+    // Fingerprints and price suspects from the last sync, and the prices we saved last time.
+    const state: { digests?: Record<string, Digest>; suspects?: Record<string, Suspect> } = await db("rpc/sync_state_get", { method: "POST", body: JSON.stringify({ p_mode: mode }) })
+      .then((r) => (r.ok ? r.json() : {}))
+      .catch(() => ({}));
+    const oldPrices = await db(`datasets?select=data&mode=eq.${mode}&name=eq.prices`).then((r) => (r.ok ? r.json() : [])).then((r) => r[0]?.data).catch(() => null);
     const out: [string, unknown, number][] = [];
     const fix = <T>(name: string, data: T) => {
       const r = applyFixes(name, mode, data, fixes);
@@ -49,14 +70,15 @@ Deno.serve(async (req) => {
     const goons = buildGame(undefined, undefined, undefined, mapsFile, mapsEn).goons;
     mapsFile = null;
     let itemsFile = await get(mode, "items");
-    const I = fix("items", buildItems(itemsFile.items, await get(mode, "items_en"), T));
+    const guarded = guardPrices(buildItems(itemsFile.items, await get(mode, "items_en"), T), oldPrices, state?.suspects);
+    const I = fix("items", guarded.items);
     // Trader restocks, flea fee rates, scav cooldown and Goons reports: small and refreshed often by the app.
-    out.push(["game", { ...buildGame(tradersRaw, tradersEn, { fleaMarket: itemsFile.fleaMarket, settings: itemsFile.settings }, undefined), goons }, 0]);
+    out.push(["game", { ...buildGame(tradersRaw, tradersEn, { fleaMarket: itemsFile.fleaMarket, settings: itemsFile.settings }, undefined), goons, patch }, 0]);
     itemsFile = null;
     // Prices alone (a few hundred KB) so the app can refresh them hourly without the 5 MB item file.
     out.push(["prices", buildPrices(I), 0]);
     const tasks = fix("tasks", buildTasks((await get(mode, "tasks")).tasks, await get(mode, "tasks_en"), I, T, M.maps));
-    fix("hideout", buildHideout(await get(mode, "hideout"), await get(mode, "hideout_en"), I, T));
+    const H = fix("hideout", buildHideout(await get(mode, "hideout"), await get(mode, "hideout_en"), I, T));
     const crafts = await get(mode, "crafts");
     fix("crafts", Array.isArray(crafts) ? crafts : Object.values(crafts));
     fix("barters", buildBarters(await get(mode, "barters"), T));
@@ -86,7 +108,22 @@ Deno.serve(async (req) => {
       if (!r.ok) kept.push(`${name} (not saved: ${r.status} ${(await r.text()).slice(0, 120)})`);
     }
     if (kept.length) console.warn(`kept our copy of: ${kept.join("; ")}`);
-    return json({ mode, saved: out.filter(([n]) => !kept.some((k) => k.startsWith(`${n} `))).map(([n, , a]) => `${n} (${a} fixes)`), kept, at: now });
+
+    // Accuracy checks: what changed since the last sync, and prices held back.
+    const digests = { tasks: taskDigest(tasks), hideout: hideoutDigest(H), locks: lockDigest(M.locks, I) };
+    const changes: Change[] = [
+      ...diffDigest("tasks", state?.digests?.tasks, digests.tasks),
+      ...diffDigest("hideout", state?.digests?.hideout, digests.hideout),
+      ...diffDigest("locks", state?.digests?.locks, digests.locks),
+      ...guarded.held.slice(0, 30).map((h) => ({ dataset: "prices", target: h.id, name: h.name, change: `price held at ${h.was} ₽, tarkov.dev says ${h.now} ₽ (used if the next sync agrees)` })),
+    ];
+    if (changes.length) {
+      const r = await db("rpc/data_checks_put", { method: "POST", body: JSON.stringify({ p_mode: mode, p_after_patch: afterPatch, p_rows: changes }) });
+      if (!r.ok) console.warn(`data_checks_put answered ${r.status}`);
+    }
+    const sr = await db("rpc/sync_state_put", { method: "POST", body: JSON.stringify({ p_mode: mode, p_state: { digests, suspects: guarded.suspects } }) });
+    if (!sr.ok) console.warn(`sync_state_put answered ${sr.status}`);
+    return json({ mode, saved: out.filter(([n]) => !kept.some((k) => k.startsWith(`${n} `))).map(([n, , a]) => `${n} (${a} fixes)`), kept, changes: changes.length, pricesHeld: guarded.held.length, newPatch, at: now });
   } catch (err) {
     console.error(err);
     return json({ mode, error: err instanceof Error ? err.message : String(err) }, 500);

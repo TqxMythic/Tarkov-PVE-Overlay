@@ -329,6 +329,112 @@ function applyFixes(dataset, mode, data, fixes) {
   return { data: out, applied };
 }
 
+// src/main/dataChecks.ts
+var itemList = (items, count, fir) => (items ?? []).map((i) => `${count ?? 1}\xD7 ${i.name}${fir ? " (FIR)" : ""}`).join(" or ");
+function taskDigest(tasks) {
+  const out = {};
+  for (const t of tasks) {
+    if (!t?.id) continue;
+    const hand = t.objectives.filter((o) => (o.items?.length ?? 0) > 0 && /item|give|find/i.test(o.type)).map((o) => itemList(o.items, o.count, o.foundInRaid)).filter(Boolean).sort().join("; ");
+    const kills = t.objectives.filter((o) => o.type === "shoot").map((o) => String(o.count ?? 1)).join(", ");
+    out[t.id] = {
+      name: t.name,
+      f: {
+        level: t.minPlayerLevel != null ? String(t.minPlayerLevel) : "none",
+        trader: t.trader?.name ?? "none",
+        steps: String(t.objectives.filter((o) => !o.optional).length),
+        items: hand || "none",
+        kills: kills || "none",
+        kappa: t.kappaRequired ? "yes" : "no"
+      }
+    };
+  }
+  return out;
+}
+function hideoutDigest(stations) {
+  const out = {};
+  for (const s of stations) {
+    for (const l of s?.levels ?? []) {
+      out[`${s.id}/${l.level}`] = {
+        name: `${s.name} ${l.level}`,
+        f: {
+          items: l.itemRequirements.filter((r) => r.item).map((r) => `${r.count}\xD7 ${r.item.name}`).sort().join("; ") || "none",
+          stations: l.stationLevelRequirements.filter((r) => r.station).map((r) => `${r.station.name} ${r.level}`).sort().join(", ") || "none",
+          traders: l.traderRequirements.filter((r) => r.trader).map((r) => `${r.trader.name} ${r.value ?? ""}`.trim()).sort().join(", ") || "none"
+        }
+      };
+    }
+  }
+  return out;
+}
+function lockDigest(locks, items) {
+  const per = /* @__PURE__ */ new Map();
+  for (const [map, list2] of Object.entries(locks ?? {})) {
+    for (const l of list2 ?? []) {
+      if (!l?.keyId) continue;
+      const m = per.get(l.keyId) ?? /* @__PURE__ */ new Map();
+      m.set(map, (m.get(map) ?? 0) + 1);
+      per.set(l.keyId, m);
+    }
+  }
+  const out = {};
+  for (const [id, m] of per) {
+    out[id] = { name: items[id]?.name ?? id, f: { locks: [...m].sort().map(([map, n]) => `${map} \xD7${n}`).join(", ") } };
+  }
+  return out;
+}
+function diffDigest(dataset, before, after, limit = 150) {
+  if (!before || !Object.keys(before).length) return [];
+  const out = [];
+  for (const [id, a] of Object.entries(after)) {
+    const b = before[id];
+    if (!b) {
+      out.push({ dataset, target: id, name: a.name, change: "new" });
+      continue;
+    }
+    const diffs = Object.keys({ ...b.f, ...a.f }).filter((k) => (b.f[k] ?? "none") !== (a.f[k] ?? "none")).map((k) => `${k}: ${b.f[k] ?? "none"} \u2192 ${a.f[k] ?? "none"}`);
+    if (diffs.length) out.push({ dataset, target: id, name: a.name, change: diffs.join(" | ").slice(0, 900) });
+  }
+  for (const [id, b] of Object.entries(before)) if (!after[id]) out.push({ dataset, target: id, name: b.name, change: "gone" });
+  if (out.length > limit) {
+    const more = out.length - limit;
+    return [...out.slice(0, limit), { dataset, target: "*", name: `${more} more changes`, change: `${more} more changes not listed (big update?)` }];
+  }
+  return out;
+}
+var SPIKE = 5;
+var MIN_PRICE = 2e3;
+var MAX_HOLD_MS = 6 * 36e5;
+function guardPrices(items, old, suspects, now = Date.now()) {
+  const next = {};
+  const held = [];
+  if (!old?.items) return { items, suspects: next, held };
+  const out = { ...items };
+  for (const [id, it] of Object.entries(items)) {
+    const o = old.items[id];
+    if (!o) continue;
+    const was = o[0] ?? o[1];
+    const cur = it.avg24hPrice ?? it.lastLowPrice;
+    if (!was || !cur || Math.max(was, cur) < MIN_PRICE) continue;
+    const ratio = cur / was;
+    if (ratio < SPIKE && ratio > 1 / SPIKE) continue;
+    const s = suspects?.[id];
+    const confirmed = s && cur / s.price < 2 && cur / s.price > 0.5;
+    if (confirmed || s && now - s.since > MAX_HOLD_MS) continue;
+    next[id] = { price: cur, since: s?.since ?? now };
+    held.push({ id, name: it.name, was, now: cur });
+    const flea = (list2, price) => list2.map((p) => p.vendor.normalizedName === "flea-market" && price ? { ...p, priceRUB: price } : p);
+    out[id] = {
+      ...it,
+      avg24hPrice: o[0],
+      lastLowPrice: o[1],
+      sellFor: flea(it.sellFor, o[0] ?? o[1]),
+      buyFor: flea(it.buyFor, o[1] ?? o[0])
+    };
+  }
+  return { items: out, suspects: next, held };
+}
+
 // supabase/functions/sync-data/main.ts
 var URL_ = Deno.env.get("SUPABASE_URL");
 var KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -345,9 +451,17 @@ Deno.serve(async (req) => {
   if (mode !== "pve" && mode !== "regular") return json({ error: "mode must be pve or regular" }, 400);
   const last = await db(`datasets?select=updated_at&mode=eq.${mode}&name=eq.items`).then((r) => r.json()).catch(() => []);
   const at = Date.parse(last?.[0]?.updated_at ?? "");
-  if (Number.isFinite(at) && Date.now() - at < MIN_GAP_MS) return json({ mode, skipped: "updated recently", updated_at: last[0].updated_at });
+  const patchRow = await db("game_patches?select=title,url,posted_at,found_at&order=posted_at.desc&limit=1").then((r) => r.ok ? r.json() : []).then((r) => r[0]).catch(() => void 0);
+  const patchFound = Date.parse(patchRow?.found_at ?? "");
+  const patchAt = Date.parse(patchRow?.posted_at ?? "");
+  const newPatch = Number.isFinite(patchFound) && (!Number.isFinite(at) || patchFound > at) && Date.now() - patchFound < 6 * 36e5 && Date.now() - patchAt < 3 * 864e5;
+  if (Number.isFinite(at) && Date.now() - at < MIN_GAP_MS && !newPatch) return json({ mode, skipped: "updated recently", updated_at: last[0].updated_at });
+  const patch = patchRow && Number.isFinite(patchAt) ? { title: patchRow.title, url: patchRow.url, at: patchAt } : null;
+  const afterPatch = !!patch && Date.now() - patch.at < 3 * 864e5;
   try {
     const fixes = await db("fixes?select=*&enabled=eq.true&order=id").then((r) => r.ok ? r.json() : []);
+    const state = await db("rpc/sync_state_get", { method: "POST", body: JSON.stringify({ p_mode: mode }) }).then((r) => r.ok ? r.json() : {}).catch(() => ({}));
+    const oldPrices = await db(`datasets?select=data&mode=eq.${mode}&name=eq.prices`).then((r) => r.ok ? r.json() : []).then((r) => r[0]?.data).catch(() => null);
     const out = [];
     const fix = (name, data) => {
       const r = applyFixes(name, mode, data, fixes);
@@ -363,12 +477,13 @@ Deno.serve(async (req) => {
     const goons = buildGame(void 0, void 0, void 0, mapsFile, mapsEn).goons;
     mapsFile = null;
     let itemsFile = await get(mode, "items");
-    const I = fix("items", buildItems(itemsFile.items, await get(mode, "items_en"), T));
-    out.push(["game", { ...buildGame(tradersRaw, tradersEn, { fleaMarket: itemsFile.fleaMarket, settings: itemsFile.settings }, void 0), goons }, 0]);
+    const guarded = guardPrices(buildItems(itemsFile.items, await get(mode, "items_en"), T), oldPrices, state?.suspects);
+    const I = fix("items", guarded.items);
+    out.push(["game", { ...buildGame(tradersRaw, tradersEn, { fleaMarket: itemsFile.fleaMarket, settings: itemsFile.settings }, void 0), goons, patch }, 0]);
     itemsFile = null;
     out.push(["prices", buildPrices(I), 0]);
     const tasks = fix("tasks", buildTasks((await get(mode, "tasks")).tasks, await get(mode, "tasks_en"), I, T, M.maps));
-    fix("hideout", buildHideout(await get(mode, "hideout"), await get(mode, "hideout_en"), I, T));
+    const H = fix("hideout", buildHideout(await get(mode, "hideout"), await get(mode, "hideout_en"), I, T));
     const crafts = await get(mode, "crafts");
     fix("crafts", Array.isArray(crafts) ? crafts : Object.values(crafts));
     fix("barters", buildBarters(await get(mode, "barters"), T));
@@ -395,7 +510,20 @@ Deno.serve(async (req) => {
       if (!r.ok) kept.push(`${name} (not saved: ${r.status} ${(await r.text()).slice(0, 120)})`);
     }
     if (kept.length) console.warn(`kept our copy of: ${kept.join("; ")}`);
-    return json({ mode, saved: out.filter(([n]) => !kept.some((k) => k.startsWith(`${n} `))).map(([n, , a]) => `${n} (${a} fixes)`), kept, at: now });
+    const digests = { tasks: taskDigest(tasks), hideout: hideoutDigest(H), locks: lockDigest(M.locks, I) };
+    const changes = [
+      ...diffDigest("tasks", state?.digests?.tasks, digests.tasks),
+      ...diffDigest("hideout", state?.digests?.hideout, digests.hideout),
+      ...diffDigest("locks", state?.digests?.locks, digests.locks),
+      ...guarded.held.slice(0, 30).map((h) => ({ dataset: "prices", target: h.id, name: h.name, change: `price held at ${h.was} \u20BD, tarkov.dev says ${h.now} \u20BD (used if the next sync agrees)` }))
+    ];
+    if (changes.length) {
+      const r = await db("rpc/data_checks_put", { method: "POST", body: JSON.stringify({ p_mode: mode, p_after_patch: afterPatch, p_rows: changes }) });
+      if (!r.ok) console.warn(`data_checks_put answered ${r.status}`);
+    }
+    const sr = await db("rpc/sync_state_put", { method: "POST", body: JSON.stringify({ p_mode: mode, p_state: { digests, suspects: guarded.suspects } }) });
+    if (!sr.ok) console.warn(`sync_state_put answered ${sr.status}`);
+    return json({ mode, saved: out.filter(([n]) => !kept.some((k) => k.startsWith(`${n} `))).map(([n, , a]) => `${n} (${a} fixes)`), kept, changes: changes.length, pricesHeld: guarded.held.length, newPatch, at: now });
   } catch (err) {
     console.error(err);
     return json({ mode, error: err instanceof Error ? err.message : String(err) }, 500);

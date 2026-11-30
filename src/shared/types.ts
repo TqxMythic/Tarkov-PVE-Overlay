@@ -47,6 +47,8 @@ export interface Settings {
     fleaFee: boolean;
     /** The scav cooldown countdown on the status strip. */
     scavTimer: boolean;
+    /** "The game was just patched" note in the between-raid panels for 2 days after a patch. */
+    patchNotice: boolean;
   };
   tracker: {
     /** In raid, only show tracked quests with steps on the map you're on. */
@@ -412,6 +414,8 @@ export interface BetweenData {
   scavReadyAt: number | null;
   /** Your squad (Settings → Squad); null when you're not in one. */
   squad: SquadView | null;
+  /** A game patch BSG announced in the last 2 days (data may be a bit off until tarkov.dev catches up). */
+  patch: { title: string; at: number } | null;
   /** Set when tarkov.dev couldn't be reached and names/crafts may be missing. */
   error: string | null;
 }
