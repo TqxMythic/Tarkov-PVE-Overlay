@@ -1,8 +1,13 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.2.6:** a **Send feedback** button (top of Settings, or the tray menu). Pick Bug, Idea or Wrong data, describe it, and optionally add your Discord name, a screenshot and diagnostics. It goes straight to the developer.
+**New in 0.2.7:** a speed and reliability update.
+- The price check no longer stalls once an hour while prices refresh, and prices are now a small download instead of 5 MB.
+- If your internet or a data server hangs, the overlay falls back to its saved copy instead of freezing.
+- Smoother full map dragging and zooming.
+- Hiding the panels (F7) hides the overlay window completely.
+- Quicker first start, and a warning if a Tarkov patch breaks raid detection.
 
-Also recent: What's new list in Settings, quest spot colour, Keep / Maybe / Sell in the price check, loot and key spots on the maps.
+Also recent: Send feedback button, What's new list in Settings, Keep / Maybe / Sell in the price check, loot and key spots on the maps.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

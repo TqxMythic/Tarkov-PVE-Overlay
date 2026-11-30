@@ -2,7 +2,7 @@
 // datasets table, with our fixes applied. pg_cron calls it hourly for pve and regular.
 // It needs no secret: whoever calls it, it refreshes a mode at most once every 45 minutes.
 // Deployed as a bundle (scripts/build-edge.mjs) because it shares the builders with the app.
-import { buildBarters, buildHideout, buildItems, buildMaps, buildTasks, buildTraders } from "../../../src/main/jsonData.ts";
+import { buildBarters, buildHideout, buildItems, buildMaps, buildPrices, buildTasks, buildTraders } from "../../../src/main/jsonData.ts";
 import { applyFixes, type Fix } from "../../../src/main/fixes.ts";
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void };
@@ -39,6 +39,8 @@ Deno.serve(async (req) => {
     const mapsFile = await get(mode, "maps");
     const M = fix("maps", buildMaps(mapsFile.maps, await get(mode, "maps_en"), mapsFile.lootContainers));
     const I = fix("items", buildItems((await get(mode, "items")).items, await get(mode, "items_en"), T));
+    // Prices alone (a few hundred KB) so the app can refresh them hourly without the 5 MB item file.
+    out.push(["prices", buildPrices(I), 0]);
     const tasks = fix("tasks", buildTasks((await get(mode, "tasks")).tasks, await get(mode, "tasks_en"), I, T, M.maps));
     fix("hideout", buildHideout(await get(mode, "hideout"), await get(mode, "hideout_en"), I, T));
     const crafts = await get(mode, "crafts");

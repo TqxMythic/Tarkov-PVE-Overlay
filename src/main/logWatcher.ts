@@ -10,6 +10,7 @@ import { EventEmitter } from "node:events";
 import { execFile } from "node:child_process";
 import { existsSync, promises as fs } from "node:fs";
 import { basename, join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import type { LogEvent, RaidPhase, RaidState, SessionMode } from "../shared/types";
 import { logIdToMapKey } from "./mapData";
 
@@ -24,6 +25,14 @@ const BACK_IN_MENU_REQUESTS = ["/client/game/profile/list", "/client/quest/list"
 const RESCAN_FOLDER_MS = 10_000;
 /** A raid "in progress" older than this at startup is treated as stale. */
 const STALE_RAID_MS = 3 * 3600_000;
+/** The client logs each raid-end call more than once (request and response); count one per minute. */
+const END_DEBOUNCE_MS = 60_000;
+/** Raids that ended without their start being seen before the overlay warns that the logs changed. */
+const MISSED_RAIDS_WARN = 2;
+/** Application-log lines with no "Session mode" line before the overlay warns. */
+const NO_MODE_WARN_LINES = 3000;
+/** The fields of RaidState that line() can change, compared to tell whether a line changed anything. */
+const TRACKED: (keyof RaidState)[] = ["sessionMode", "phase", "mapId", "mapName", "mapKey", "queueSeconds", "loadSeconds", "raidId", "startedAt", "endedAt", "logWarning"];
 
 /** Map ids as they appear in "Location: <id>" and in UserMatchOver. */
 const MAP_NAMES: Record<string, string> = {
@@ -91,6 +100,7 @@ export function initialState(): RaidState {
     raidId: null,
     startedAt: null,
     endedAt: null,
+    logWarning: null,
     updatedAt: Date.now(),
   };
 }
@@ -113,6 +123,16 @@ export class RaidParser {
   private modeHistory: { at: number; mode: SessionMode }[] = [];
   /** A JSON block being collected after a "ChatMessageReceived" line. */
   private json: { at: number; lines: string[] } | null = null;
+  /**
+   * Log health, for spotting a Tarkov patch that changed the log lines. Only counted once `live`
+   * is set (after the startup catch-up), because files read one after another arrive out of order.
+   */
+  live = false;
+  private appLines = 0;
+  private sawMode = false;
+  private sawStart = false;
+  private lastEndAt = 0;
+  private missedRaids = 0;
 
   /** Returns true if the line changed the state. */
   line(raw: string): boolean {
@@ -130,13 +150,15 @@ export class RaidParser {
     }
 
     const s = this.state;
-    const before = JSON.stringify(s);
+    const before = TRACKED.map((k) => s[k]);
     const at = parseTimestamp(raw) ?? Date.now();
+    if (raw.includes("|application|")) this.appLines++;
 
     const mode = raw.match(/Session mode: ([^\s|]+)/);
     if (mode) {
       s.sessionMode = toSessionMode(mode[1]);
       this.modeHistory.push({ at, mode: s.sessionMode });
+      this.sawMode = true;
     }
     if (raw.includes("Got notification | ChatMessageReceived")) this.json = { at, lines: [] };
 
@@ -168,9 +190,11 @@ export class RaidParser {
     } else if (raw.includes("application|GameStarted")) {
       s.phase = "in-raid";
       s.startedAt = at;
+      this.sawStart = true;
     } else if (raw.includes("application|Network game matching aborted") || raw.includes("application|Network game matching cancelled")) {
       this.reset("idle");
     } else if (raw.includes("Got notification | UserMatchOver") || RAID_END_REQUESTS.some((u) => raw.includes(u))) {
+      this.raidEndSeen(at);
       // PVP raids end with a UserMatchOver push; PVE raids are hosted on your PC, so the end only
       // shows as the client reporting the result to the backend. Logs are read file by file at
       // startup, so ignore an end that's older than the raid we're in.
@@ -184,9 +208,36 @@ export class RaidParser {
       s.endedAt = at;
     }
 
-    const changed = JSON.stringify(s) !== before;
+    if (this.live) s.logWarning = this.warning();
+    const changed = TRACKED.some((k, i) => s[k] !== before[i]);
     if (changed) s.updatedAt = at;
     return changed;
+  }
+
+  /** Counts raids whose end showed up in the logs although their start didn't. */
+  private raidEndSeen(at: number) {
+    if (at - this.lastEndAt < END_DEBOUNCE_MS) return;
+    this.lastEndAt = at;
+    if (!this.live) return;
+    if (this.sawStart) this.missedRaids = 0;
+    else this.missedRaids++;
+    this.sawStart = false;
+  }
+
+  /** The game restarted (new log folder): start the health counts over. */
+  newSession() {
+    this.live = false;
+    this.appLines = 0;
+    this.sawMode = false;
+    this.sawStart = false;
+    this.missedRaids = 0;
+    this.state.logWarning = null;
+  }
+
+  private warning(): string | null {
+    if (this.missedRaids >= MISSED_RAIDS_WARN) return "Raid starts aren't showing up in the game's logs. A Tarkov patch may have changed them; the overlay needs an update.";
+    if (!this.sawMode && this.appLines >= NO_MODE_WARN_LINES) return "The game's logs don't say PVE or PVP any more. A Tarkov patch may have changed them; the overlay needs an update.";
+    return null;
   }
 
   /** The mode the game was in at time `at` (logs from different files arrive out of order). */
@@ -273,6 +324,10 @@ interface Tail {
   path: string;
   offset: number;
   rest: string;
+  /** Keeps a character that's split between two reads in one piece. */
+  decoder: StringDecoder;
+  /** Everything written so far has been read. */
+  caughtUp: boolean;
 }
 
 /**
@@ -313,7 +368,11 @@ export class LogWatcher extends EventEmitter {
     for (const name of folders) {
       const p = new RaidParser();
       // Application log first so events can be tagged with the mode the game was in.
-      const files = (await findLogFiles(join(logs, name))).sort((a, b) => Number(/notifications/.test(a)) - Number(/notifications/.test(b)));
+      // Quest and flea events are in the notifications log and the mode in the application log; the
+      // backend log is by far the biggest and has neither, so it's skipped here.
+      const files = (await findLogFiles(join(logs, name)))
+        .filter((f) => !/backend(_\d+)?\.log$/.test(f))
+        .sort((a, b) => Number(/notifications/.test(a)) - Number(/notifications/.test(b)));
       for (const f of files) {
         const text = await fs.readFile(f, "utf8").catch(() => "");
         for (const l of text.split(/\r?\n/)) if (l) p.line(l);
@@ -349,6 +408,9 @@ export class LogWatcher extends EventEmitter {
       let changed = false;
       if (Date.now() - this.lastRescan > RESCAN_FOLDER_MS) changed = await this.rescan(this.parser.state.logsPath, false);
       for (const t of this.tails) if (await this.readNew(t)) changed = true;
+      // Health checks start once the backlog is read: before that, lines from different files
+      // arrive out of order.
+      if (!this.parser.live && this.tails.every((t) => t.caughtUp)) this.parser.live = true;
       if (changed) this.emit("state", this.state);
     } catch (err) {
       console.warn("Log watcher:", err);
@@ -366,7 +428,8 @@ export class LogWatcher extends EventEmitter {
     const files = await findLogFiles(latest);
     // On first start, read the existing files to catch up on mode and the last raid.
     // When the game restarts later, the new files are read from the start as well.
-    this.tails = files.map((path) => ({ path, offset: 0, rest: "" }));
+    this.tails = files.map((path) => ({ path, offset: 0, rest: "", decoder: new StringDecoder("utf8"), caughtUp: false }));
+    if (!initial) this.parser.newSession();
     let changed = false;
     for (const t of this.tails) if (await this.readNew(t)) changed = true;
     return changed || !initial;
@@ -382,15 +445,20 @@ export class LogWatcher extends EventEmitter {
     if (size < t.offset) {
       t.offset = 0;
       t.rest = "";
+      t.decoder = new StringDecoder("utf8");
     }
-    if (size === t.offset) return false;
+    if (size === t.offset) {
+      t.caughtUp = true;
+      return false;
+    }
     const fh = await fs.open(t.path, "r");
     try {
       const len = Math.min(size - t.offset, 8 * 1024 * 1024);
       const buf = Buffer.alloc(len);
       await fh.read(buf, 0, len, t.offset);
       t.offset += len;
-      const text = t.rest + buf.toString("utf8");
+      t.caughtUp = t.offset >= size;
+      const text = t.rest + t.decoder.write(buf);
       const lines = text.split(/\r?\n/);
       t.rest = lines.pop() ?? "";
       let changed = false;

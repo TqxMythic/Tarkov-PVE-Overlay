@@ -41,6 +41,7 @@ export async function sendFeedback(
         logs: diag ?? undefined,
         screenshot: shot ?? undefined,
       }),
+      signal: AbortSignal.timeout(45_000),
     });
     const body = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
     if (r.ok && body.ok) return { ok: true };

@@ -35,7 +35,7 @@ async function getSvg(key: string, url: string): Promise<string | null> {
   const file = join(cacheDir(), `${key}.svg`);
   if (existsSync(file)) return fs.readFile(file, "utf8");
   try {
-    const res = await net.fetch(url);
+    const res = await net.fetch(url, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`${url} answered ${res.status}`);
     const svg = await res.text();
     await fs.mkdir(cacheDir(), { recursive: true });

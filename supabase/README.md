@@ -1,6 +1,8 @@
 # Overlay database (Supabase project "Tarkov-PVE-Overlay")
 
 - `datasets`: what the app reads (publishable key, read-only). One row per mode + dataset.
+  `prices` (since 0.2.7) holds just the prices from `items` (a few hundred KB): the app refreshes it hourly
+  and the full `items` row only daily. Allowed names are in the `datasets_name_check` constraint (prices-setup.sql).
 - `fixes`: our corrections, applied on every sync. `target` = item / quest / station id
   (`questId/objectiveId` for one quest step, map normalizedName for maps); `patch` is merged in;
   `{"_delete": true}` removes the target.

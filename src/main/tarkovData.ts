@@ -9,16 +9,20 @@ import { join } from "node:path";
 import type { GameMode } from "../shared/types";
 import { SUPABASE_KEY, SUPABASE_URL } from "./dbConfig";
 import {
-  buildAmmo, buildBarters, buildCrafts, buildHideout, buildItems, buildMaps, buildTasks, buildTraders,
-  type CompactBarter, type ItemIndex, type Lang, type MapMeta, type Vendor,
+  applyPrices, buildAmmo, buildBarters, buildCrafts, buildHideout, buildItems, buildMaps, buildPrices, buildTasks, buildTraders,
+  type CompactBarter, type ItemIndex, type Lang, type MapMeta, type PriceTable, type Vendor,
 } from "./jsonData";
+import { createCache, fromFirst, type CacheEntry } from "./dataCache";
 
 const dir = () => join(app.getPath("userData"), "data-cache");
 const BASE = "https://json.tarkov.dev";
+/** A download that hangs is given up after this, so the fallbacks get their turn. */
+const DB_TIMEOUT_MS = 30_000;
+const TARKOV_DEV_TIMEOUT_MS = 90_000; // the item file is ~17 MB
 
 /** One JSON file from tarkov.dev; returns its `data`. */
 export async function fetchJson<T = any>(mode: GameMode, file: string): Promise<T> {
-  const res = await net.fetch(`${BASE}/${mode}/${file}`, { headers: { Accept: "application/json" } });
+  const res = await net.fetch(`${BASE}/${mode}/${file}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(TARKOV_DEV_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`tarkov.dev (${file}) answered ${res.status}`);
   const json = (await res.json()) as { data?: T };
   if (json?.data == null) throw new Error(`tarkov.dev (${file}) returned no data`);
@@ -29,7 +33,7 @@ export async function fetchJson<T = any>(mode: GameMode, file: string): Promise<
 async function fromDb<T>(mode: GameMode, name: string): Promise<T | null> {
   try {
     const url = `${SUPABASE_URL}/rest/v1/datasets?select=data,updated_at&mode=eq.${mode}&name=eq.${name}`;
-    const res = await net.fetch(url, { headers: { apikey: SUPABASE_KEY, Accept: "application/json" } });
+    const res = await net.fetch(url, { headers: { apikey: SUPABASE_KEY, Accept: "application/json" }, signal: AbortSignal.timeout(DB_TIMEOUT_MS) });
     if (!res.ok) return null;
     const row = ((await res.json()) as { data: T; updated_at: string }[])[0];
     if (!row || Date.now() - Date.parse(row.updated_at) > 6 * 3600_000) return null;
@@ -39,39 +43,14 @@ async function fromDb<T>(mode: GameMode, name: string): Promise<T | null> {
   }
 }
 
-const mem = new Map<string, { at: number; value: unknown }>();
-const inFlight = new Map<string, Promise<unknown>>();
-
-/** Returns cached data younger than maxAgeMs, else fetches; falls back to stale cache on failure. */
-async function cached<T>(key: string, maxAgeMs: number, fetcher: () => Promise<T>): Promise<{ value: T | null; error: string | null }> {
-  let entry = mem.get(key) as { at: number; value: T } | undefined;
-  if (!entry) {
-    try {
-      entry = JSON.parse(await fs.readFile(join(dir(), `${key}.json`), "utf8"));
-      if (entry) mem.set(key, entry);
-    } catch {
-      /* no cache yet */
-    }
-  }
-  if (entry && Date.now() - entry.at < maxAgeMs) return { value: entry.value, error: null };
-  try {
-    // Several panels ask at once on startup; download each file only once.
-    let job = inFlight.get(key) as Promise<T> | undefined;
-    if (!job) {
-      job = fetcher();
-      inFlight.set(key, job);
-      job.finally(() => inFlight.delete(key)).catch(() => undefined);
-    }
-    const value = await job;
-    entry = { at: Date.now(), value };
-    mem.set(key, entry);
+const cache = createCache({
+  read: async (key) => JSON.parse(await fs.readFile(join(dir(), `${key}.json`), "utf8")) as CacheEntry,
+  write: async (key, entry) => {
     await fs.mkdir(dir(), { recursive: true });
     await fs.writeFile(join(dir(), `${key}.json`), JSON.stringify(entry));
-    return { value, error: null };
-  } catch (err) {
-    return { value: entry?.value ?? null, error: err instanceof Error ? err.message : String(err) };
-  }
-}
+  },
+});
+const cached = cache.cached;
 
 const HOUR = 3600_000;
 
@@ -83,31 +62,69 @@ async function must<T>(r: Promise<{ value: T | null; error: string | null }>): P
 
 export function getTraders(mode: GameMode) {
   return cached<Record<string, Vendor>>(`j-traders-${mode}`, 24 * HOUR, async () => {
-    const db = await fromDb<Record<string, Vendor>>(mode, "traders");
-    if (db) return db;
-    const [t, en] = await Promise.all([fetchJson(mode, "traders"), fetchJson<Lang>(mode, "traders_en")]);
-    return buildTraders(t, en);
+    return fromFirst([
+      () => fromDb<Record<string, Vendor>>(mode, "traders"),
+      async () => {
+        const [t, en] = await Promise.all([fetchJson(mode, "traders"), fetchJson<Lang>(mode, "traders_en")]);
+        return buildTraders(t, en);
+      },
+    ]);
   });
 }
 
-/** Every item with prices. Prices move, so this refreshes hourly (the file is ~17 MB). */
-export function getItems(mode: GameMode) {
-  return cached<ItemIndex>(`j-items-${mode}`, HOUR, async () => {
-    const db = await fromDb<ItemIndex>(mode, "items");
-    if (db) return db;
-    const traders = await must(getTraders(mode));
-    const [data, en] = await Promise.all([fetchJson<{ items: unknown }>(mode, "items"), fetchJson<Lang>(mode, "items_en")]);
-    return buildItems(data.items as Record<string, unknown>, en, traders);
-  });
+/** The full item index (~5 MB from our database, ~17 MB from tarkov.dev). */
+function downloadItems(mode: GameMode): Promise<ItemIndex> {
+  return fromFirst([
+    () => fromDb<ItemIndex>(mode, "items"),
+    async () => {
+      const traders = await must(getTraders(mode));
+      const [data, en] = await Promise.all([fetchJson<{ items: unknown }>(mode, "items"), fetchJson<Lang>(mode, "items_en")]);
+      return buildItems(data.items as Record<string, unknown>, en, traders);
+    },
+  ]);
+}
+
+/** Names, sizes and ammo stats only change with game patches: downloaded once a day. */
+function getItemBase(mode: GameMode) {
+  return cached<ItemIndex>(`j-items-${mode}`, 24 * HOUR, () => downloadItems(mode));
+}
+
+/**
+ * Prices move, so they refresh hourly, from the small "prices" dataset. If that's missing, they're
+ * taken from a full item download instead.
+ */
+function getPrices(mode: GameMode) {
+  return cached<PriceTable>(`j-prices-${mode}`, HOUR, () =>
+    fromFirst([() => fromDb<PriceTable>(mode, "prices"), async () => buildPrices(await downloadItems(mode))]),
+  );
+}
+
+/** The merged index is rebuilt only when the items or the prices change. */
+const merged = new WeakMap<ItemIndex, { prices: PriceTable; value: ItemIndex }>();
+
+/** Every item with current prices. */
+export async function getItems(mode: GameMode): Promise<{ value: ItemIndex | null; error: string | null }> {
+  const [base, prices] = await Promise.all([getItemBase(mode), getPrices(mode)]);
+  const error = base.error ?? prices.error;
+  if (!base.value || !prices.value) return { value: base.value, error };
+  let m = merged.get(base.value);
+  if (!m || m.prices !== prices.value) {
+    m = { prices: prices.value, value: applyPrices(base.value, prices.value) };
+    merged.set(base.value, m);
+  }
+  return { value: m.value, error };
 }
 
 export function getMapMeta(mode: GameMode) {
   // "maps5": copies cached before 0.2.4 lack loot and locks (older ones snipers, bosses, mines).
   return cached<MapMeta>(`j-maps5-${mode}`, 24 * HOUR, async () => {
-    const db = await fromDb<MapMeta>(mode, "maps");
-    if (db) return db;
-    const [data, en] = await Promise.all([fetchJson<{ maps: unknown }>(mode, "maps"), fetchJson<Lang>(mode, "maps_en")]);
-    return buildMaps(data.maps as Record<string, unknown>, en, (data as { lootContainers?: Record<string, unknown> }).lootContainers);
+    return fromFirst([
+      () => fromDb<MapMeta>(mode, "maps"),
+      async () => {
+        const [data, en] = await Promise.all([fetchJson<{ maps: unknown }>(mode, "maps"), fetchJson<Lang>(mode, "maps_en")]);
+        return buildMaps(data.maps as Record<string, unknown>, en, (data as { lootContainers?: Record<string, unknown> }).lootContainers);
+      },
+    ]);
   });
 }
 
@@ -139,11 +156,14 @@ export interface TaskInfo {
 
 export function getTasks(mode: GameMode) {
   return cached<TaskInfo[]>(`j-tasks-${mode}`, 24 * HOUR, async () => {
-    const db = await fromDb<TaskInfo[]>(mode, "tasks");
-    if (db) return db;
-    const [items, traders, maps] = await Promise.all([must(getItems(mode)), must(getTraders(mode)), must(getMapMeta(mode))]);
-    const [data, en] = await Promise.all([fetchJson<{ tasks: unknown }>(mode, "tasks"), fetchJson<Lang>(mode, "tasks_en")]);
-    return buildTasks(data.tasks as Record<string, unknown>, en, items, traders, maps.maps);
+    return fromFirst([
+      () => fromDb<TaskInfo[]>(mode, "tasks"),
+      async () => {
+        const [items, traders, maps] = await Promise.all([must(getItems(mode)), must(getTraders(mode)), must(getMapMeta(mode))]);
+        const [data, en] = await Promise.all([fetchJson<{ tasks: unknown }>(mode, "tasks"), fetchJson<Lang>(mode, "tasks_en")]);
+        return buildTasks(data.tasks as Record<string, unknown>, en, items, traders, maps.maps);
+      },
+    ]);
   });
 }
 
@@ -181,11 +201,14 @@ export interface StationInfo {
 /** Hideout stations and what each level needs. Changes only with game patches. */
 export function getHideout(mode: GameMode) {
   return cached<StationInfo[]>(`j-hideout-${mode}`, 24 * HOUR, async () => {
-    const db = await fromDb<StationInfo[]>(mode, "hideout");
-    if (db) return db;
-    const [items, traders] = await Promise.all([must(getItems(mode)), must(getTraders(mode))]);
-    const [data, en] = await Promise.all([fetchJson(mode, "hideout"), fetchJson<Lang>(mode, "hideout_en")]);
-    return buildHideout(data, en, items, traders);
+    return fromFirst([
+      () => fromDb<StationInfo[]>(mode, "hideout"),
+      async () => {
+        const [items, traders] = await Promise.all([must(getItems(mode)), must(getTraders(mode))]);
+        const [data, en] = await Promise.all([fetchJson(mode, "hideout"), fetchJson<Lang>(mode, "hideout_en")]);
+        return buildHideout(data, en, items, traders);
+      },
+    ]);
   });
 }
 
@@ -194,15 +217,26 @@ export async function getCrafts(mode: GameMode): Promise<{ value: CraftInfo[] | 
   const [items, stations, raw] = await Promise.all([
     getItems(mode),
     getHideout(mode),
-    cached<unknown>(`j-crafts-${mode}`, 24 * HOUR, async () => (await fromDb(mode, "crafts")) ?? fetchJson(mode, "crafts")),
+    cached<unknown>(`j-crafts-${mode}`, 24 * HOUR, () => fromFirst([() => fromDb(mode, "crafts"), () => fetchJson(mode, "crafts")])),
   ]);
   const error = items.error ?? stations.error ?? raw.error;
   if (!items.value || !raw.value) return { value: null, error };
-  return { value: buildCrafts(raw.value, items.value, stations.value ?? []), error };
+  const st = stations.value ?? [];
+  if (!craftMemo || craftMemo.raw !== raw.value || craftMemo.items !== items.value || craftMemo.stations !== st) {
+    craftMemo = { raw: raw.value, items: items.value, stations: st, value: buildCrafts(raw.value, items.value, st) };
+  }
+  return { value: craftMemo.value, error };
 }
+/** Crafts are rebuilt only when their inputs change (the between-raid panels ask often). */
+let craftMemo: { raw: unknown; items: ItemIndex; stations: StationInfo[]; value: CraftInfo[] } | null = null;
 
 export function getBarters(mode: GameMode) {
-  return cached<CompactBarter[]>(`j-barters-${mode}`, 6 * HOUR, async () => (await fromDb<CompactBarter[]>(mode, "barters")) ?? buildBarters(await fetchJson(mode, "barters"), await must(getTraders(mode))));
+  return cached<CompactBarter[]>(`j-barters-${mode}`, 6 * HOUR, () =>
+    fromFirst([
+      () => fromDb<CompactBarter[]>(mode, "barters"),
+      async () => buildBarters(await fetchJson(mode, "barters"), await must(getTraders(mode))),
+    ]),
+  );
 }
 
 export interface AmmoInfo {
@@ -217,10 +251,15 @@ export interface AmmoInfo {
   item: { id: string; name: string; shortName: string; avg24hPrice: number | null; lastLowPrice: number | null; buyFor?: { priceRUB: number | null }[] | null };
 }
 
+const ammoMemo = new WeakMap<ItemIndex, AmmoInfo[]>();
+
 /** Every round in the game, for the "same caliber" list in the price check. */
 export async function getAmmo(mode: GameMode): Promise<{ value: AmmoInfo[] | null; error: string | null }> {
   const items = await getItems(mode);
-  return { value: items.value ? buildAmmo(items.value) : null, error: items.error };
+  if (!items.value) return { value: null, error: items.error };
+  let ammo = ammoMemo.get(items.value);
+  if (!ammo) ammoMemo.set(items.value, (ammo = buildAmmo(items.value)));
+  return { value: ammo, error: items.error };
 }
 
 /** id → name for items seen in flea messages. */

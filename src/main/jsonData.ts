@@ -409,3 +409,50 @@ export function searchItems(items: ItemIndex, query: string, limit = 6): Indexed
   }
   return scored.sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.item);
 }
+
+/**
+ * Just the prices of every item, small enough to download hourly (the full item index is ~5 MB
+ * and only changes with game patches). Vendors are listed once and referred to by position;
+ * each item is [avg24h, lastLow, updated, sellFor, buyFor], with sellFor/buyFor as flat
+ * [price, vendor index, price, vendor index, …] lists.
+ */
+export interface PriceTable {
+  vendors: Vendor[];
+  items: Dict<[number | null, number | null, string | null, number[], number[]]>;
+}
+
+export function buildPrices(items: ItemIndex): PriceTable {
+  const vendors: Vendor[] = [];
+  const at = new Map<string, number>();
+  const vi = (v: Vendor) => {
+    const key = `${v.normalizedName}|${v.name}`;
+    let i = at.get(key);
+    if (i == null) {
+      i = vendors.push({ name: v.name, normalizedName: v.normalizedName }) - 1;
+      at.set(key, i);
+    }
+    return i;
+  };
+  const flat = (list: { priceRUB: number | null; vendor: Vendor }[]) => list.flatMap((p) => [p.priceRUB ?? 0, vi(p.vendor)]);
+  const out: PriceTable["items"] = {};
+  for (const it of Object.values(items)) out[it.id] = [it.avg24hPrice, it.lastLowPrice, it.updated, flat(it.sellFor), flat(it.buyFor)];
+  return { vendors, items: out };
+}
+
+/** The item index with newer prices filled in; items the price table doesn't list keep theirs. */
+export function applyPrices(items: ItemIndex, prices: PriceTable): ItemIndex {
+  const unflat = (list: number[]) => {
+    const out: { priceRUB: number | null; vendor: Vendor }[] = [];
+    for (let i = 0; i + 1 < list.length; i += 2) {
+      const vendor = prices.vendors[list[i + 1]];
+      if (vendor) out.push({ priceRUB: list[i] || null, vendor });
+    }
+    return out;
+  };
+  const out: ItemIndex = {};
+  for (const [id, it] of Object.entries(items)) {
+    const p = prices.items?.[id];
+    out[id] = p ? { ...it, avg24hPrice: p[0], lastLowPrice: p[1], updated: p[2], sellFor: unflat(p[3]), buyFor: unflat(p[4]) } : it;
+  }
+  return out;
+}

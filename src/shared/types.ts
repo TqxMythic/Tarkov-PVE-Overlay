@@ -196,6 +196,8 @@ export interface RaidState {
   /** When the raid began (ms since epoch), from GameStarted. */
   startedAt: number | null;
   endedAt: number | null;
+  /** Set when the logs look like a Tarkov patch changed them (raid detection may not work). */
+  logWarning: string | null;
   updatedAt: number;
 }
 

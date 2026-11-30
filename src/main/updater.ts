@@ -43,7 +43,7 @@ function set(next: UpdateState, body: string, click?: () => void) {
 
 /** The newest release's version on GitHub (portable check). Throws if GitHub can't be reached. */
 async function latestRelease(): Promise<string | null> {
-  const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
+  const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
   const tag = String(((await res.json()) as { tag_name?: string }).tag_name ?? "");
   return tag ? tag.replace(/^v/, "") : null;

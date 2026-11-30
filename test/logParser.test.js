@@ -75,3 +75,54 @@ console.log('parser: all assertions passed');
   assert.equal(q.events[2].status, 'finished');
   console.log('notification events: all assertions passed');
 }
+
+// Log health: a Tarkov patch that changes the log lines shows a warning instead of silence.
+{
+  const A = (t, m) => `2026-11-29 10:${t} +00:00|0.16.0.1.40000|Info|application|${m}`;
+  const B = (t, url) => `2026-11-29 10:${t} +00:00|0.16.0.1.40000|Info|backend|---> Request HTTPS, id [42]: URL: https://prod-01.escapefromtarkov.com${url}, crc: .`;
+  // Normal raids: no warning. The end is logged twice (request and response), counted once.
+  const ok = new RaidParser();
+  ok.live = true;
+  ok.line(A('00:00.000', 'Session mode: Pve'));
+  for (const m of ['10', '30']) {
+    ok.line(A(`${m}:00.000`, 'GameStarted'));
+    ok.line(B(`${Number(m) + 9}:00.000`, '/client/match/local/end'));
+    ok.line(B(`${Number(m) + 9}:00.500`, '/client/match/local/end'));
+  }
+  assert.equal(ok.state.logWarning, null);
+
+  // Raids end but their start never shows: warning after two.
+  const broken = new RaidParser();
+  broken.live = true;
+  broken.line(A('00:00.000', 'Session mode: Pve'));
+  broken.line(B('09:00.000', '/client/match/local/end'));
+  assert.equal(broken.state.logWarning, null, 'one miss is not enough');
+  assert.equal(broken.line(B('29:00.000', '/client/match/local/end')), true, 'the warning counts as a change');
+  assert.match(broken.state.logWarning, /patch/);
+  broken.line(A('40:00.000', 'GameStarted'));
+  broken.line(B('49:00.000', '/client/match/local/end'));
+  assert.equal(broken.state.logWarning, null, 'clears once raids are seen again');
+
+  // No "Session mode" line in a long session: warning.
+  const nomode = new RaidParser();
+  nomode.live = true;
+  for (let i = 0; i < 3000; i++) nomode.line(A('00:00.000', `something ${i}`));
+  assert.match(nomode.state.logWarning, /PVE or PVP/);
+  nomode.newSession();
+  assert.equal(nomode.state.logWarning, null, 'a game restart starts over');
+
+  // Not counted while old logs are being read at startup (they arrive out of order).
+  const startup = new RaidParser();
+  startup.line(B('09:00.000', '/client/match/local/end'));
+  startup.line(B('29:00.000', '/client/match/local/end'));
+  assert.equal(startup.state.logWarning, null);
+  console.log('log health: all assertions passed');
+}
+
+// A character split across two reads of the log file stays in one piece.
+{
+  const { StringDecoder } = require('string_decoder');
+  const buf = Buffer.from('Кордон\n', 'utf8');
+  const d = new StringDecoder('utf8');
+  assert.equal(d.write(buf.subarray(0, 3)) + d.write(buf.subarray(3)), 'Кордон\n');
+}
