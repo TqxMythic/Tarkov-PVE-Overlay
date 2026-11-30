@@ -10,7 +10,7 @@
   <header>
     <h1>Overlay settings</h1>
     <p class="lead">Changes show on the overlay right away and are saved automatically.</p>
-    <button type="button" id="whatsNewBtn" class="whatsnew">What's new</button>
+    <div class="topbtns"><button type="button" id="feedbackBtn">Send feedback</button><button type="button" id="whatsNewBtn">What's new</button></div>
   </header>
 
   <main>
@@ -142,6 +142,23 @@
   <dialog id="whatsNew" aria-labelledby="wnTitle">
     <div class="wn-head"><h2 id="wnTitle">What's new</h2><button type="button" id="wnClose" class="quiet" aria-label="Close">✕</button></div>
     <div id="wnList" class="wn-list"></div>
+  </dialog>
+  <dialog id="feedback" aria-labelledby="fbTitle">
+    <div class="wn-head"><h2 id="fbTitle">Send feedback</h2><button type="button" id="fbClose" class="quiet" aria-label="Close">✕</button></div>
+    <form id="fbForm" class="fb-body" method="dialog">
+      <p class="hint">Goes straight to the overlay's developer on Discord.</p>
+      <div class="seg fb-type" id="fbType" role="radiogroup" aria-label="Kind of feedback">
+        <button type="button" data-v="bug" role="radio">Bug</button><button type="button" data-v="idea" role="radio">Idea</button><button type="button" data-v="data" role="radio">Wrong data</button>
+      </div>
+      <label class="fb-label" for="fbMsg">What happened, or what would you like?</label>
+      <textarea id="fbMsg" rows="6" maxlength="1500" placeholder="For bugs: what you did, what you expected, what happened instead. For wrong data: which map, quest or item."></textarea>
+      <label class="fb-label" for="fbName">Your Discord name <small>Optional, so you can get a reply</small></label>
+      <input type="text" id="fbName" maxlength="40" autocomplete="off">
+      <label class="fb-check"><input type="checkbox" id="fbDiag" checked> Include diagnostics<small>Version, settings, raid state and recent overlay messages. No game files, and your Windows user name is removed.</small></label>
+      <div class="fb-shot"><span>Screenshot <small id="fbShotName">None attached</small></span>
+        <span class="ctl"><button type="button" id="fbPaste">Paste</button><button type="button" id="fbPick">Choose file…</button><button type="button" id="fbClearShot" class="quiet" hidden>Remove</button></span></div>
+      <div class="fb-foot"><span id="fbStatus" role="status" aria-live="polite"></span><button type="submit" id="fbSend" class="primary">Send</button></div>
+    </form>
   </dialog>
   <script src="changelog.js"></script>
   <script src="settings.js"></script>

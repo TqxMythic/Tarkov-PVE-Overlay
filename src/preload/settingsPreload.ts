@@ -14,6 +14,13 @@ const api: SettingsBridge = {
   setHideoutLevel: (id, level) => ipcRenderer.invoke("settings-ui:hideout-set", id, level),
   version: () => ipcRenderer.invoke("settings-ui:version"),
   checkUpdates: () => ipcRenderer.invoke("settings-ui:check-updates"),
+  feedbackPickShot: () => ipcRenderer.invoke("settings-ui:feedback-pick"),
+  feedbackPasteShot: () => ipcRenderer.invoke("settings-ui:feedback-paste"),
+  feedbackClearShot: () => ipcRenderer.send("settings-ui:feedback-clear"),
+  feedbackSend: (input) => ipcRenderer.invoke("settings-ui:feedback-send", input),
+  onOpenFeedback: (cb) => {
+    ipcRenderer.on("settings-ui:open-feedback", () => cb());
+  },
 };
 
 contextBridge.exposeInMainWorld("settingsApi", api);

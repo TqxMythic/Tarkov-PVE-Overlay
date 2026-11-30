@@ -111,6 +111,78 @@
   $("wnClose").addEventListener("click", () => wn.close());
   wn.addEventListener("click", (e) => e.target === wn && wn.close());
 
+  // ---- Send feedback --------------------------------------------------------------------------
+  const fb = $<HTMLDialogElement>("feedback");
+  const fbType = $("fbType");
+  const fbMsg = $<HTMLTextAreaElement>("fbMsg");
+  const fbName = $<HTMLInputElement>("fbName");
+  const fbStatus = $("fbStatus");
+  const fbSend = $<HTMLButtonElement>("fbSend");
+  let fbKind: "bug" | "idea" | "data" | null = null;
+  const fbSetStatus = (t: string, kind: "ok" | "err" | "" = "") => {
+    fbStatus.textContent = t;
+    fbStatus.className = kind;
+  };
+  const fbSetKind = (k: typeof fbKind) => {
+    fbKind = k;
+    fbType.querySelectorAll<HTMLButtonElement>("button[data-v]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === k)));
+  };
+  const fbSetShot = (name: string | null) => {
+    $("fbShotName").textContent = name ?? "None attached";
+    $("fbClearShot").hidden = !name;
+  };
+  function openFeedbackForm() {
+    try {
+      fbName.value = localStorage.getItem("fbName") ?? fbName.value;
+    } catch {
+      /* storage off */
+    }
+    fbSetStatus("");
+    if (!fb.open) fb.showModal();
+    fbMsg.focus();
+  }
+  $("feedbackBtn").addEventListener("click", openFeedbackForm);
+  api.onOpenFeedback(openFeedbackForm);
+  $("fbClose").addEventListener("click", () => fb.close());
+  fbType.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-v]");
+    if (b?.dataset.v) fbSetKind(b.dataset.v as typeof fbKind);
+  });
+  $("fbPick").addEventListener("click", async () => {
+    const r = await api.feedbackPickShot();
+    if (!r) return;
+    if ("error" in r) fbSetStatus(r.error, "err");
+    else (fbSetShot(r.name), fbSetStatus(""));
+  });
+  $("fbPaste").addEventListener("click", async () => {
+    const r = await api.feedbackPasteShot();
+    if ("error" in r) fbSetStatus(r.error, "err");
+    else (fbSetShot(r.name), fbSetStatus(""));
+  });
+  $("fbClearShot").addEventListener("click", () => (api.feedbackClearShot(), fbSetShot(null)));
+  $("fbForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!fbKind) return fbSetStatus("Pick Bug, Idea or Wrong data.", "err");
+    if (fbMsg.value.trim().length < 5) return fbSetStatus("Write a little more about it.", "err");
+    fbSend.disabled = true;
+    fbSetStatus("Sending…");
+    try {
+      localStorage.setItem("fbName", fbName.value.trim());
+    } catch {
+      /* storage off */
+    }
+    const r = await api
+      .feedbackSend({ type: fbKind, message: fbMsg.value, name: fbName.value, diagnostics: $<HTMLInputElement>("fbDiag").checked })
+      .catch(() => ({ ok: false as const, error: "Couldn't send. Try again." }));
+    fbSend.disabled = false;
+    if (r.ok) {
+      fbMsg.value = "";
+      fbSetKind(null);
+      fbSetShot(null);
+      fbSetStatus("Sent. Thanks!", "ok");
+    } else fbSetStatus(r.error, "err");
+  });
+
   const displaySel = $<HTMLSelectElement>("display");
   displaySel.addEventListener("change", () => void save({ display: Number(displaySel.value) }));
 

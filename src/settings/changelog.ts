@@ -1,6 +1,9 @@
 // Version history shown by the "What's new" button in Settings. Newest first.
 // Plain browser script (no imports), loaded before settings.js. Add an entry with every release.
 const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
+  { version: "0.2.6", date: "2026-11-30", changes: [
+    "Send feedback straight to the developer: Settings → Send feedback, or the tray menu. Pick Bug, Idea or Wrong data, and add your Discord name, a screenshot (paste or choose a file) and diagnostics if you like.",
+  ] },
   { version: "0.2.5", date: "2026-11-30", changes: [
     "Pick the colour of the quest spots and their names on the mini and full map (Settings → Map).",
     "This \"What's new\" list in Settings.",

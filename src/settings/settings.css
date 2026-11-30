@@ -73,11 +73,11 @@ footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-ite
 
 /* What's new */
 header { position: relative; }
-.whatsnew { position: absolute; right: 24px; top: 22px; }
-dialog#whatsNew { width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 60px); padding: 0; display: none; flex-direction: column;
+.topbtns { position: absolute; right: 24px; top: 22px; display: flex; gap: 8px; }
+dialog#whatsNew, dialog#feedback { width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 60px); padding: 0; display: none; flex-direction: column;
                   background: var(--panel); color: var(--ink); border: 1px solid var(--tan); }
-dialog#whatsNew[open] { display: flex; }
-dialog#whatsNew::backdrop { background: rgba(0, 0, 0, .6); }
+dialog#whatsNew[open], dialog#feedback[open] { display: flex; }
+dialog#whatsNew::backdrop, dialog#feedback::backdrop { background: rgba(0, 0, 0, .6); }
 .wn-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .wn-head h2 { margin: 0; }
 .wn-list { overflow-y: auto; padding: 4px 16px 14px; }
@@ -87,3 +87,18 @@ dialog#whatsNew::backdrop { background: rgba(0, 0, 0, .6); }
 .wn-list .you { font-size: 12px; font-weight: 600; color: #111; background: var(--tan); padding: 0 6px; letter-spacing: .04em; }
 .wn-list ul { margin: 0 0 8px; padding-left: 18px; }
 .wn-list li { margin: 2px 0; color: var(--bone); }
+
+/* Send feedback */
+.fb-body { padding: 12px 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.fb-type { align-self: flex-start; display: inline-flex; }
+.fb-label { font-weight: 600; margin-top: 4px; }
+.fb-label small { display: inline; margin-left: 6px; font-weight: 400; }
+.fb-body textarea, .fb-body input[type=text] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); padding: 8px; resize: vertical; }
+.fb-check { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: start; margin-top: 4px; }
+.fb-check small { grid-column: 2; }
+.fb-shot { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.fb-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 6px; }
+#fbStatus { color: var(--mute); }
+#fbStatus.ok { color: var(--green); } #fbStatus.err { color: var(--red); }
+button.primary { background: var(--tan); color: #111; border-color: var(--tan); font-weight: 600; }
+button.primary:disabled { opacity: .5; }

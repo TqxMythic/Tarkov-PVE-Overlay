@@ -439,7 +439,25 @@ export interface SettingsBridge {
   version(): Promise<string>;
   /** Checks GitHub for a newer release right now. */
   checkUpdates(): Promise<UpdateCheck>;
+  /** Choose a picture file for feedback; returns its file name, or null if cancelled. */
+  feedbackPickShot(): Promise<{ name: string } | { error: string } | null>;
+  /** Use the picture on the clipboard (e.g. from Win+Shift+S) for feedback. */
+  feedbackPasteShot(): Promise<{ name: string } | { error: string }>;
+  feedbackClearShot(): void;
+  feedbackSend(input: FeedbackInput): Promise<FeedbackResult>;
+  /** The tray's "Send feedback…" asks the Settings window to open the form. */
+  onOpenFeedback(cb: () => void): void;
 }
+
+export interface FeedbackInput {
+  type: "bug" | "idea" | "data";
+  message: string;
+  name: string;
+  /** Attach version, settings, raid state and recent overlay messages. */
+  diagnostics: boolean;
+}
+
+export type FeedbackResult = { ok: true } | { ok: false; error: string };
 
 export interface UpdateCheck {
   /** latest: nothing newer. downloading / ready: installed version. available: portable, download it yourself. */

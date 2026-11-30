@@ -44,7 +44,7 @@ function readSaved(): { hash: string; machine?: string } | null {
 }
 
 /** A random id for this PC, so one key can't be passed around past its limit. */
-function machineId(): string {
+export function machineId(): string {
   const file = join(app.getPath("userData"), "machine-id");
   try {
     const id = readFileSync(file, "utf8").trim();

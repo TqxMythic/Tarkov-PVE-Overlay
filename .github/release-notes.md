@@ -1,8 +1,8 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.2.5:** pick the colour of the quest spots and their names on the mini and full map (Settings → Map), and a **What's new** button at the top of Settings that lists the changes in every version.
+**New in 0.2.6:** a **Send feedback** button (top of Settings, or the tray menu). Pick Bug, Idea or Wrong data, describe it, and optionally add your Discord name, a screenshot and diagnostics. It goes straight to the developer.
 
-Also recent: Keep / Maybe / Sell in the price check, loot and key spots on the maps, boss spawn chances, full map zoom (F4).
+Also recent: What's new list in Settings, quest spot colour, Keep / Maybe / Sell in the price check, loot and key spots on the maps.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

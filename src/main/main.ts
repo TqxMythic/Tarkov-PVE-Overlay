@@ -3,7 +3,7 @@
 // ToS line (see README): this app never reads or writes game memory, never injects into the game,
 // never reads the screen. It is an ordinary window that sits on top of the game, like Discord's
 // or Overwolf's overlays, and its data comes from public web APIs.
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from "electron";
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from "electron";
 import { join } from "node:path";
 import { DEFAULT_SETTINGS, firstRun, loadSettings, normalize, settingsPath, writeSettings } from "./settings";
 import { buildAmmoChart, searchPrices } from "./tarkovApi";
@@ -17,6 +17,10 @@ import { getHideout } from "./tarkovData";
 import { checkNow, openDownload, restartToUpdate, startUpdates, updateState } from "./updater";
 import { TapOrHold, acceleratorToVk, keyStateReader } from "./holdKey";
 import { checkIn, isUnlocked, loadCodeHashes, tryUnlock } from "./access";
+import { captureConsole, diagnostics } from "./diag";
+import { readShot, sendFeedback } from "./feedback";
+
+captureConsole();
 import type { DisplayInfo, GameMode, HideoutLevels, Hotkeys, LogEvent, MinimapMode, PlayerFix, RaidState, SaveResult, Settings } from "../shared/types";
 
 const DEMO = process.argv.includes("--demo");
@@ -361,6 +365,7 @@ function refreshTrayMenu() {
       { label: `Ammo chart (${settings.hotkeys.ammo})`, click: () => setAmmoOpen(true) },
       { type: "separator" },
       { label: `Settings… (${settings.hotkeys.settings})`, click: openSettingsWindow },
+      { label: "Send feedback…", click: openFeedback },
       { label: "Reload settings file", click: reloadSettings },
       { type: "separator" },
       { label: "Quit", click: () => app.quit() },
@@ -470,6 +475,64 @@ ipcMain.on("settings-ui:open-folder", (e, which: unknown) => {
   if (which === "settings") shell.showItemInFolder(settingsPath());
   if (which === "screenshots") shell.openPath(shotWatcher?.folder ?? "");
   if (which === "logs" && logWatcher?.state.logsPath) shell.openPath(logWatcher.state.logsPath);
+});
+
+// ---- Send feedback (form lives in the Settings window) -----------------------------------------
+let feedbackShot: { name: string; type: string; data: string } | null = null;
+
+function openFeedback() {
+  const ready = !!settingsWin && !settingsWin.isDestroyed();
+  openSettingsWindow();
+  const send = () => settingsWin?.webContents.send("settings-ui:open-feedback");
+  if (ready && !settingsWin!.webContents.isLoading()) send();
+  else settingsWin?.webContents.once("did-finish-load", send);
+}
+
+ipcMain.handle("settings-ui:feedback-pick", async (e) => {
+  if (!fromSettingsWin(e) || !settingsWin) return null;
+  const r = await dialog.showOpenDialog(settingsWin, {
+    title: "Attach a screenshot",
+    defaultPath: join(app.getPath("pictures"), "Screenshots"),
+    filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg"] }],
+    properties: ["openFile"],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const shot = await readShot(r.filePaths[0]);
+  if (typeof shot === "string") return { error: shot };
+  const name = r.filePaths[0].split(/[\\/]/).pop() ?? "screenshot";
+  feedbackShot = { name, ...shot };
+  return { name };
+});
+
+ipcMain.handle("settings-ui:feedback-paste", async (e) => {
+  if (!fromSettingsWin(e)) return { error: "Not allowed." };
+  const items = await clipboard.read().catch(() => []);
+  const item = items.find((i) => i.types.includes("image/png"));
+  const blob = item ? await item.getType("image/png").catch(() => null) : null;
+  if (!(blob instanceof Blob) || !blob.size) return { error: "No picture on the clipboard. Press Win+Shift+S, snip, then try again." };
+  const png = Buffer.from(await blob.arrayBuffer());
+  if (png.length > 7_000_000) return { error: "That picture is too big (7 MB at most)." };
+  feedbackShot = { name: "Pasted screenshot", type: "image/png", data: png.toString("base64") };
+  return { name: feedbackShot.name };
+});
+
+ipcMain.on("settings-ui:feedback-clear", (e) => {
+  if (fromSettingsWin(e)) feedbackShot = null;
+});
+
+ipcMain.handle("settings-ui:feedback-send", async (e, input: unknown) => {
+  if (!fromSettingsWin(e) || !input || typeof input !== "object") return { ok: false, error: "Not allowed." };
+  const i = input as Record<string, unknown>;
+  const form = {
+    type: String(i.type) as "bug" | "idea" | "data",
+    message: String(i.message ?? ""),
+    name: String(i.name ?? ""),
+    diagnostics: i.diagnostics === true,
+  };
+  const diag = form.diagnostics ? diagnostics({ settings, raid: logWatcher?.state ?? null }) : null;
+  const res = await sendFeedback(form, feedbackShot ? { type: feedbackShot.type, data: feedbackShot.data } : null, diag);
+  if (res.ok) feedbackShot = null;
+  return res;
 });
 
 ipcMain.handle("settings-ui:is-packaged", () => app.isPackaged);
