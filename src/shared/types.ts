@@ -74,6 +74,10 @@ export interface Settings {
     bossMarkers: boolean;
     mineMarkers: boolean;
     sniperMarkers: boolean;
+    /** Locked doors with the key that opens them (keys for tracked quests stand out). */
+    keyMarkers: boolean;
+    /** Loot containers to show, by kind. */
+    loot: { safe: boolean; pc: boolean; stash: boolean; med: boolean; weapon: boolean };
   };
   screenshots: {
     /** Leave null for Documents\Escape From Tarkov\Screenshots. */
@@ -134,6 +138,27 @@ export interface MineField {
   outline: [number, number][];
 }
 
+/** A container worth checking: safe, PC, stash, medcase or weapon box. */
+export interface LootSpot {
+  kind: "safe" | "pc" | "stash" | "med" | "weapon";
+  name: string;
+  x: number;
+  z: number;
+}
+
+/** A locked door or container and the key that opens it. */
+export interface LockSpot {
+  keyId: string;
+  keyName: string;
+  keyShort: string;
+  /** door, container, trunk… */
+  lockType: string;
+  /** A marked-room key. */
+  marked: boolean;
+  x: number;
+  z: number;
+}
+
 export interface MapAssets {
   config: MapConfig;
   /** SVG markup, or null if it couldn't be downloaded. */
@@ -143,6 +168,8 @@ export interface MapAssets {
   mines: MineField[];
   /** Areas scav snipers cover (same shape as minefields). */
   snipers: MineField[];
+  loot: LootSpot[];
+  locks: LockSpot[];
 }
 
 /** "regular" is PVP. */
@@ -191,6 +218,16 @@ export interface PriceItem {
   ammo: AmmoStats | null;
   /** Trader barters that give this item ("get") or take it ("use"). */
   barters: BarterOffer[];
+  /** Keep or sell, from your tracked quests, hideout levels and Kappa quests (null in demo mode). */
+  keep?: KeepFlag | null;
+}
+
+export interface KeepFlag {
+  /** keep: a tracked quest, the hideout or Kappa needs it · maybe: only other open quests · sell: nothing does. */
+  verdict: "keep" | "maybe" | "sell";
+  reasons: { kind: "tracked" | "hideout" | "kappa" | "quest"; text: string; count: number; fir: boolean }[];
+  /** How many you need for tracked quests, hideout and Kappa together. */
+  total: number;
 }
 
 export interface AmmoStats {

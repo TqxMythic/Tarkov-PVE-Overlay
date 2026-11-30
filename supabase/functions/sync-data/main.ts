@@ -36,7 +36,8 @@ Deno.serve(async (req) => {
     };
     // One file at a time, so the big ones (items ~17 MB, maps ~9 MB) aren't in memory together.
     const T = fix("traders", buildTraders(await get(mode, "traders"), await get(mode, "traders_en")));
-    const M = fix("maps", buildMaps((await get(mode, "maps")).maps, await get(mode, "maps_en")));
+    const mapsFile = await get(mode, "maps");
+    const M = fix("maps", buildMaps(mapsFile.maps, await get(mode, "maps_en"), mapsFile.lootContainers));
     const I = fix("items", buildItems((await get(mode, "items")).items, await get(mode, "items_en"), T));
     const tasks = fix("tasks", buildTasks((await get(mode, "tasks")).tasks, await get(mode, "tasks_en"), I, T, M.maps));
     fix("hideout", buildHideout(await get(mode, "hideout"), await get(mode, "hideout_en"), I, T));

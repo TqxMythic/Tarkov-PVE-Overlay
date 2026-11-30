@@ -1,6 +1,7 @@
 // Supabase Edge Function "wiki-watch": daily review list from the Escape from Tarkov wiki
 // (escapefromtarkov.fandom.com), saved to the wiki_watch table. pg_cron calls it at 11:41 UTC.
-// Lists quest pages edited in the last 2 days, and recently changed wiki quests tarkov.dev doesn't list.
+// Lists quest and key pages edited in the last 2 days, recently changed wiki quests tarkov.dev doesn't list,
+// and wiki keys tarkov.dev doesn't place on any map lock (so the overlay can't show where they open).
 // Stores only page titles, links and edit summaries, not wiki text. Runs at most once every 20 hours.
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void };
 
@@ -22,7 +23,7 @@ const api = async (params: Record<string, unknown>) => {
   if (!r.ok) throw new Error(`wiki answered ${r.status}`);
   return r.json();
 };
-const norm = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/#/g, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
 const pageUrl = (title: string) => `${WIKI}/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}`;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -50,6 +51,20 @@ Deno.serve(async () => {
     } while (cont);
     const isQuest = new Set(wikiQuests.map(norm));
 
+    const wikiKeys: string[] = [];
+    for (const cat of ["Category:Keys", "Category:Keycards"]) {
+      let kc: Record<string, unknown> | null = {};
+      do {
+        const j = await api({ action: "query", list: "categorymembers", cmtitle: cat, cmnamespace: 0, cmlimit: 500, ...kc });
+        wikiKeys.push(...(j.query?.categorymembers ?? []).map((m: { title: string }) => m.title));
+        kc = j.continue ?? null;
+      } while (kc);
+    }
+    const isKey = new Set(wikiKeys.map(norm));
+    const lk = await db("rpc/lock_key_names", { p_mode: "pve" });
+    if (!lk.ok) throw new Error(`lock_key_names answered ${lk.status}`);
+    const lockKeys = new Set(((await lk.json()) as string[]).map(norm));
+
     const rows: Record<string, unknown>[] = [];
     const missing = new Map<string, Record<string, unknown>>();
     const editsSince = Date.now() - 2 * 86400_000;
@@ -57,6 +72,11 @@ Deno.serve(async () => {
     do {
       const j = await api({ action: "query", list: "recentchanges", rcnamespace: 0, rcend: new Date(Date.now() - 14 * 86400_000).toISOString(), rcshow: "!bot", rctype: "edit|new", rcprop: "title|timestamp|comment|sizes", rclimit: 500, ...cont });
       for (const c of j.query?.recentchanges ?? []) {
+        if (isKey.has(norm(c.title))) {
+          if (Date.parse(c.timestamp) < editsSince || (Math.abs((c.newlen ?? 0) - (c.oldlen ?? 0)) < 10 && !c.comment)) continue;
+          rows.push({ kind: "key-edited", title: c.title, url: pageUrl(c.title), summary: c.comment || "(no edit summary)", edited_at: c.timestamp });
+          continue;
+        }
         if (!isQuest.has(norm(c.title)) || /^(quests|quest)$/i.test(c.title)) continue;
         const t = byName.get(norm(c.title));
         if (!t) {
@@ -70,11 +90,17 @@ Deno.serve(async () => {
       cont = j.continue ?? null;
     } while (cont);
     rows.push(...missing.values());
+    let noLock = 0;
+    if (lockKeys.size > 100) for (const k of wikiKeys) {
+      if (lockKeys.has(norm(k))) continue;
+      noLock++;
+      rows.push({ kind: "key-nolock", title: k, url: pageUrl(k), summary: "Wiki lists this key, but tarkov.dev has no map lock for it, so the overlay shows no key spot" });
+    }
 
-    if (wikiQuests.length < 100 || tasks.length < 100) throw new Error("wiki or quest data looks incomplete, not saving");
+    if (wikiQuests.length < 100 || tasks.length < 100 || wikiKeys.length < 100) throw new Error("wiki or quest data looks incomplete, not saving");
     const put = await db("rpc/wiki_watch_put", { p_rows: rows });
     if (!put.ok) throw new Error(`wiki_watch_put answered ${put.status}: ${(await put.text()).slice(0, 200)}`);
-    return json({ quests: wikiQuests.length, missing: missing.size, edited: rows.length - missing.size, added: await put.json() });
+    return json({ quests: wikiQuests.length, missing: missing.size, keys: wikiKeys.length, keysWithoutLock: noLock, edited: rows.length - missing.size - noLock, added: await put.json() });
   } catch (err) {
     console.error(err);
     return json({ error: err instanceof Error ? err.message : String(err) }, 500);

@@ -57,6 +57,35 @@ assert.equal(J.buildSnipers({ hazards: [field, { hazardType: "sniper", outline: 
 // A zone with spots on both sides of the map gets a marker on each side, not one in between.
 const split = J.buildBosses({ bosses: [{ mob: "bossKnight", spawnChance: 0.3, spawnLocations: [{ name: "Z", spawnKey: "Z", positions: [{ x: 450, z: 100 }, { x: 460, z: 120 }, { x: -580, z: 110 }] }] }] }, {});
 assert.deepEqual(split.map((b) => [b.x, b.z]), [[455, 110], [-580, 110]]);
+
+// Loot spots: only the container kinds worth showing, names translated; locks keep their key id.
+const lootMap = { lootContainers: [
+  { lootContainer: "c-safe", position: { x: 1.04, z: 2 } }, { lootContainer: "c-safe", position: { x: 1.04, z: 2 } },
+  { lootContainer: "c-bag", position: { x: 5, z: 5 } }, { lootContainer: "c-pc", position: { x: 3, z: 4 } } ],
+  locks: [{ key: "k1", lockType: "door", position: { x: 7, z: 8 } }, { key: null, position: { x: 1, z: 1 } }] };
+const LT = J.buildLoot(lootMap, { s: { id: "c-safe", name: "c-safe Name", normalizedName: "safe" }, b: { id: "c-bag", name: "x", normalizedName: "duffle-bag" }, p: { id: "c-pc", name: "c-pc Name", normalizedName: "pc-block" } }, { "c-safe Name": "Safe", "c-pc Name": "PC block" });
+assert.deepEqual(LT, [{ kind: "safe", name: "Safe", x: 1, z: 2 }, { kind: "pc", name: "PC block", x: 3, z: 4 }]);
+assert.deepEqual(J.buildLocks(lootMap), [{ keyId: "k1", lockType: "door", x: 7, z: 8 }]);
+
+// Keep or sell
+{
+  const { keepFlag } = require("../dist/main/keep.js");
+  const tasksK = [
+    { id: "t1", name: "Tracked one", kappaRequired: false, objectives: [{ id: "o1", type: "giveItem", count: 2, foundInRaid: true, items: [{ id: "gpu" }] }] },
+    { id: "t2", name: "Kappa one", kappaRequired: true, objectives: [{ id: "o2", type: "giveItem", count: 1, items: [{ id: "gpu" }] }] },
+    { id: "t3", name: "Other one", kappaRequired: false, objectives: [{ id: "o3", type: "findItem", count: 1, items: [{ id: "gpu" }] }] },
+    { id: "t4", name: "Done one", kappaRequired: true, objectives: [{ id: "o4", type: "giveItem", count: 5, items: [{ id: "gpu" }] }] },
+  ];
+  const st = [{ id: "s1", name: "Bitcoin farm", levels: [{ level: 1, itemRequirements: [{ count: 3, item: { id: "gpu" } }] }, { level: 2, itemRequirements: [{ count: 4, item: { id: "gpu" } }] }] }];
+  const k1 = keepFlag("gpu", tasksK, st, { tracked: ["t1"], quests: { t4: "finished" }, doneSteps: [], hideout: { s1: 1 } });
+  assert.equal(k1.verdict, "keep");
+  assert.deepEqual(k1.reasons.map((r) => [r.kind, r.text, r.count]), [["tracked", "Tracked one", 2], ["hideout", "Bitcoin farm 2", 4], ["kappa", "Kappa one", 1], ["quest", "Other one", 1]]);
+  assert.equal(k1.total, 7);
+  const k2 = keepFlag("gpu", tasksK.slice(2, 3), [], { tracked: [], quests: {}, doneSteps: [], hideout: {} });
+  assert.equal(k2.verdict, "maybe");
+  assert.equal(keepFlag("gpu", tasksK, [], { tracked: ["t1"], quests: { t2: "finished", t3: "failed", t4: "finished" }, doneSteps: ["o1"], hideout: {} }).verdict, "sell");
+  console.log("keep or sell: all assertions passed");
+}
 assert.deepEqual(M.maps.m1, { name: "Customs", normalizedName: "customs" });
 assert.deepEqual(M.extracts.customs, [{ name: "Railroad", faction: "pmc", x: 1, z: 2 }]);
 

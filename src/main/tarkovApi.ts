@@ -2,7 +2,8 @@
 // This is public web data only: nothing here touches the game process, its memory or its files.
 import type { AmmoChart, AmmoRow, AmmoStats, BarterOffer, GameMode, PriceItem, PriceSearchResult } from "../shared/types";
 import { searchItems, type CompactBarter, type IndexedItem, type ItemIndex } from "./jsonData";
-import { buyCost, getAmmo, getBarters, getItems, getTasks, sellValue, type AmmoInfo, type TaskInfo } from "./tarkovData";
+import { buyCost, getAmmo, getBarters, getHideout, getItems, getTasks, sellValue, type AmmoInfo, type TaskInfo } from "./tarkovData";
+import { keepFlag, type KeepContext } from "./keep";
 
 const CACHE_MS = 5 * 60 * 1000;
 
@@ -50,7 +51,15 @@ interface RawBarter {
 
 const cache = new Map<string, PriceSearchResult>();
 
-export async function searchPrices(query: string, gameMode: GameMode, demo = false): Promise<PriceSearchResult> {
+/** Price search, plus the keep-or-sell flag for each item when `ctx` is given. */
+export async function searchPrices(query: string, gameMode: GameMode, demo = false, ctx?: KeepContext): Promise<PriceSearchResult> {
+  const res = await searchPricesRaw(query, gameMode, demo);
+  if (!ctx || demo || !res.items.length) return res;
+  const [tasks, stations] = await Promise.all([getTasks(gameMode), getHideout(gameMode)]);
+  return { ...res, items: res.items.map((i) => ({ ...i, keep: keepFlag(i.id, tasks.value ?? [], stations.value ?? [], ctx) })) };
+}
+
+async function searchPricesRaw(query: string, gameMode: GameMode, demo = false): Promise<PriceSearchResult> {
   const q = query.trim();
   if (q.length < 2) return { query: q, items: [], fetchedAt: Date.now() };
   if (demo) return { query: q, items: demoItems(q), fetchedAt: Date.now() };

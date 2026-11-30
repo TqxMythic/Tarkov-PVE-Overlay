@@ -29,7 +29,7 @@ for (const mode of ["pve", "regular"]) {
   const I = J.buildItems(items.items, itemsEn, T);
   const gpu = I["57347ca924597744596b4e71"];
   check("items", Object.keys(I).length > 3000 && gpu?.name === "Graphics card", `${Object.keys(I).length} items, GPU flea ${gpu?.avg24hPrice}, sells ${JSON.stringify(gpu?.sellFor.slice(0, 2))}`);
-  const M = J.buildMaps(maps.maps, mapsEn);
+  const M = J.buildMaps(maps.maps, mapsEn, maps.lootContainers);
   check("maps + extracts", (M.extracts.customs ?? []).length > 5, `${Object.keys(M.maps).length} maps, customs: ${(M.extracts.customs ?? []).slice(0, 3).map((e) => e.name).join(", ")}`);
   const Q = J.buildTasks(tasks.tasks, tasksEn, I, T, M.maps);
   const hcp = Q.find((t) => t.name === "Health Care Privacy - Part 2");

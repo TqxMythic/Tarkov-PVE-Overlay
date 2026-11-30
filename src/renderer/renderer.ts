@@ -48,7 +48,7 @@ function renderItem(it: PriceItem): string {
   const quests = it.questNames.length
     ? `<span class="t" title="${esc(it.questNames.join(", "))}">${it.questNames.length} quest${it.questNames.length > 1 ? "s" : ""}: ${esc(it.questNames.slice(0, 2).join(", "))}${it.questNames.length > 2 ? "…" : ""}</span>`
     : `<span class="k">Not needed</span>`;
-  return `
+  return `${keepBlock(it)}
     <div class="item">
       <div class="slot">${icon}</div>
       <div><div class="name">${esc(it.name)}</div><div class="sub">${it.width}x${it.height} · ${it.width * it.height} slot${it.width * it.height > 1 ? "s" : ""}</div></div>
@@ -60,6 +60,25 @@ function renderItem(it: PriceItem): string {
       <div class="row"><span class="k">Best place to sell</span>${place}</div>
       <div class="row"><span class="tag">Quests</span>${quests}</div>
     </div>${it.ammo ? ammoBlock(it.ammo, it.id) : ""}${barterBlock(it)}`;
+}
+
+/** The keep-or-sell flag at the top of an item. */
+function keepBlock(it: PriceItem): string {
+  const k = it.keep;
+  if (!k) return "";
+  const label = { tracked: "Tracked quest", hideout: "Hideout", kappa: "Kappa", quest: "Quest" } as const;
+  const lines = k.reasons
+    .slice(0, 4)
+    .map((r) => `<div class="kr ${r.kind}"><span class="k">${label[r.kind]}</span><span>${esc(r.text)}</span><span class="num">×${r.count}${r.fir ? " FIR" : ""}</span></div>`)
+    .join("");
+  const more = k.reasons.length > 4 ? `<div class="kr"><span class="k">+${k.reasons.length - 4} more</span></div>` : "";
+  const head =
+    k.verdict === "keep"
+      ? `KEEP${k.total ? ` · need ${k.total}` : ""}`
+      : k.verdict === "maybe"
+        ? "KEEP? · only untracked quests"
+        : "SELL · nothing you track needs it";
+  return `<div class="keep v-${k.verdict}"><b>${head}</b>${lines}${more}</div>`;
 }
 
 function ammoBlock(a: AmmoStats, selfId: string): string {
@@ -418,6 +437,61 @@ function placeZones(kind: keyof typeof ZONES, layer: HTMLElement, cfg: Cfg, box:
   layer.appendChild(svg);
 }
 
+const LOOT_ICON: Record<MapAssets["loot"][number]["kind"], string> = { safe: "$", pc: "PC", stash: "◇", med: "+", weapon: "W" };
+
+/** Loot containers the player picked in Settings (full map: all; minimap: same, smaller). */
+function placeLoot(layer: HTMLElement, cfg: Cfg, box: ReturnType<typeof mapBox>, k: number, loot: MapAssets["loot"] | undefined) {
+  const on = currentSettings?.minimap.loot;
+  if (!loot?.length || !on) return;
+  for (const l of loot) {
+    if (!on[l.kind]) continue;
+    const [sx, sy] = project(cfg, l.x, l.z);
+    const m = document.createElement("div");
+    m.className = `loot ${l.kind}`;
+    m.style.left = `${(sx - box.minX) * k}px`;
+    m.style.top = `${(sy - box.minY) * k}px`;
+    m.title = l.name;
+    m.textContent = LOOT_ICON[l.kind];
+    layer.appendChild(m);
+  }
+}
+
+/** Short names of keys the tracked quests' open steps need. */
+function questKeyNames(): Set<string> {
+  const out = new Set<string>();
+  for (const q of questsData?.quests ?? []) {
+    if (!q.tracked) continue;
+    for (const st of q.steps) if (!st.done) for (const alts of st.keys) for (const k of alts) out.add(k.toLowerCase());
+  }
+  return out;
+}
+
+/** Locked doors: a key icon; marked rooms red, doors a tracked quest needs gold and labelled. */
+function placeLocks(layer: HTMLElement, cfg: Cfg, box: ReturnType<typeof mapBox>, k: number, locks: MapAssets["locks"] | undefined, labels: boolean) {
+  if (currentSettings?.minimap.keyMarkers === false || !locks?.length) return;
+  const need = questKeyNames();
+  for (const l of locks) {
+    const quest = need.has(l.keyShort.toLowerCase()) || need.has(l.keyName.toLowerCase());
+    const [sx, sy] = project(cfg, l.x, l.z);
+    const m = document.createElement("div");
+    m.className = "lock" + (l.marked ? " marked" : "") + (quest ? " quest" : "");
+    m.style.left = `${(sx - box.minX) * k}px`;
+    m.style.top = `${(sy - box.minY) * k}px`;
+    m.title = `${l.keyName}${quest ? " (tracked quest)" : ""}`;
+    m.innerHTML = KEY_SVG + (labels && (quest || l.marked) ? `<span>${esc(l.keyShort)}</span>` : "");
+    layer.appendChild(m);
+  }
+}
+
+const KEY_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6.5" cy="10" r="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M10.5 10h8M15.5 10v3.5M18 10v2.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+
+/** "Reshala 75% · Knight 25%": each boss once, at its best chance. */
+function bossSummary(a: MapAssets): string {
+  const best = new Map<string, number>();
+  for (const b of a.bosses ?? []) best.set(b.name, Math.max(best.get(b.name) ?? 0, b.chance));
+  return [...best].sort((x, y) => y[1] - x[1]).map(([n, c]) => `${esc(n)} ${Math.round(c * 100)}%`).join(" · ");
+}
+
 function activeMapKey(): string | null {
   return fix?.mapKey ?? raid?.mapKey ?? null;
 }
@@ -448,7 +522,7 @@ function mapLayer(view: HTMLElement, a: MapAssets, w: number, h: number): HTMLDi
   const layer = entry.layer;
   layer.style.width = `${w}px`;
   layer.style.height = `${h}px`;
-  layer.querySelectorAll(".exfil, .me, .qspot, .boss, .zicon, svg.zones").forEach((n) => n.remove());
+  layer.querySelectorAll(".exfil, .me, .qspot, .boss, .zicon, svg.zones, .loot, .lock").forEach((n) => n.remove());
   view.querySelectorAll(":scope > .me, :scope > .nomap").forEach((n) => n.remove());
   return layer;
 }
@@ -485,6 +559,7 @@ function renderMap() {
     $("full-ext").textContent = "";
     $("full-quest").innerHTML = "";
     $("full-quest").hidden = true;
+    $("full-bosses").hidden = true;
   }
 
   if (!key) return noMap(view, "Start a raid so the overlay knows the map.");
@@ -522,6 +597,8 @@ function renderMap() {
     }
     placeZones("sniper", layer, cfg, box, k, assets.snipers, box.w * k, box.h * k);
     placeZones("mine", layer, cfg, box, k, assets.mines, box.w * k, box.h * k);
+    placeLoot(layer, cfg, box, k, assets.loot);
+    placeLocks(layer, cfg, box, k, assets.locks, false);
     placeBosses(layer, cfg, box, k, bosses, false);
     placeSpots(layer, cfg, box, k, spots, false, nearQ);
     const me = document.createElement("div");
@@ -559,6 +636,8 @@ function renderMap() {
   }
   placeZones("sniper", layer, cfg, box, k, assets.snipers, box.w * k, box.h * k);
   placeZones("mine", layer, cfg, box, k, assets.mines, box.w * k, box.h * k);
+  placeLoot(layer, cfg, box, k, assets.loot);
+  placeLocks(layer, cfg, box, k, assets.locks, true);
   placeBosses(layer, cfg, box, k, bosses, true);
   placeSpots(layer, cfg, box, k, spots, true, nearQ);
   if (hasFix) {
@@ -578,6 +657,9 @@ function renderMap() {
       ? `<span class="t">◆</span> ${spots.length} tracked quest spot${spots.length > 1 ? "s" : ""} on this map`
       : "";
   $("full-quest").hidden = !$("full-quest").innerHTML;
+  const bs = currentSettings?.minimap.bossMarkers === false ? "" : bossSummary(assets);
+  $("full-bosses").innerHTML = bs ? `<span class="bz">☠ Bosses</span> ${bs}` : "";
+  $("full-bosses").hidden = !bs;
 }
 
 // ---- Full map zoom: the zoom hotkey (centred on you), or the mouse wheel / drag when a cursor is up.

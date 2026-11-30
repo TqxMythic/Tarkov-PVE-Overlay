@@ -35,7 +35,7 @@ for (const mode of ["pve", "regular"]) {
   const fix = (name, data) => applyFixes(name, mode, data, fixes);
   const T = fix("traders", J.buildTraders(traders, tradersEn));
   const I = fix("items", J.buildItems(items.items, itemsEn, T.data));
-  const M = fix("maps", J.buildMaps(maps.maps, mapsEn));
+  const M = fix("maps", J.buildMaps(maps.maps, mapsEn, maps.lootContainers));
   const out = {
     traders: T,
     items: I,

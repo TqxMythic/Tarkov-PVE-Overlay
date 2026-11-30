@@ -503,9 +503,17 @@ function deepMerge(target: any, patch: unknown): any {
 }
 
 ipcMain.handle("settings:get", () => settings);
-ipcMain.handle("prices:search", (_e, query: unknown) =>
-  searchPrices(typeof query === "string" ? query.slice(0, 80) : "", currentGameMode(), DEMO),
-);
+ipcMain.handle("prices:search", (_e, query: unknown) => {
+  const mode = currentGameMode();
+  const p = progress.mode(mode);
+  const ctx = {
+    tracked: p.tracked,
+    quests: Object.fromEntries(Object.entries(p.quests).map(([id, q]) => [id, q.status])),
+    doneSteps: p.done,
+    hideout: p.hideout,
+  };
+  return searchPrices(typeof query === "string" ? query.slice(0, 80) : "", mode, DEMO, ctx);
+});
 ipcMain.handle("raid:get", () => logWatcher?.state ?? null);
 ipcMain.handle("player:get", () => lastFix);
 ipcMain.handle("map:assets", (_e, key: unknown) => (typeof key === "string" ? getMapAssets(key, currentGameMode()) : null));

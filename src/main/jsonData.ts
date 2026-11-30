@@ -2,6 +2,11 @@
 // overlay uses. Those files reference everything by id and keep names in separate "<file>_en"
 // translation files, so each builder joins them here. No Electron imports, so tests can run it.
 import type { BossSpawn, Extract, MineField } from "../shared/types";
+
+/** A loot container spot, before names are looked up. */
+export interface RawLoot { kind: "safe" | "pc" | "stash" | "med" | "weapon"; name: string; x: number; z: number }
+/** A locked door/container: the key item id opens it. */
+export interface RawLock { keyId: string; lockType: string; x: number; z: number }
 import type { AmmoInfo, CraftInfo, StationInfo, TaskInfo } from "./tarkovData";
 
 type Dict<T = any> = Record<string, T>;
@@ -118,6 +123,43 @@ export interface MapMeta {
   mines?: Dict<MineField[]>;
   /** normalizedName → scav sniper areas (missing in data saved before 0.2.1). */
   snipers?: Dict<MineField[]>;
+  /** normalizedName → loot containers worth checking (missing before 0.2.4). */
+  loot?: Dict<RawLoot[]>;
+  /** normalizedName → locked doors and the key ids that open them (missing before 0.2.4). */
+  locks?: Dict<RawLock[]>;
+}
+
+const LOOT_KIND: Dict<RawLoot["kind"]> = {
+  safe: "safe", "bank-safe": "safe", "pc-block": "pc", "buried-barrel-cache": "stash", "ground-cache": "stash",
+  "shturmans-stash": "stash", medcase: "med", "weapon-box": "weapon",
+};
+
+/** Safes, PCs, stashes, medcases and weapon boxes on a map (tarkov.dev's loot container spots). */
+export function buildLoot(m: any, containers: Dict | undefined, en: Lang | undefined): RawLoot[] {
+  const types: Dict<{ kind: RawLoot["kind"]; name: string }> = {};
+  for (const c of list(containers)) {
+    const kind = LOOT_KIND[c?.normalizedName];
+    if (c?.id && kind) types[c.id] = { kind, name: tr(en, c.name) };
+  }
+  const out: RawLoot[] = [];
+  const seen = new Set<string>();
+  for (const l of list(m?.lootContainers)) {
+    const t = types[l?.lootContainer];
+    const p = l?.position;
+    if (!t || !p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    const key = `${t.kind}|${r1(p.x)}|${r1(p.z)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ kind: t.kind, name: t.name, x: r1(p.x), z: r1(p.z) });
+  }
+  return out;
+}
+
+/** Locked doors and containers on a map, with the key that opens each. */
+export function buildLocks(m: any): RawLock[] {
+  return list(m?.locks)
+    .filter((l) => typeof l?.key === "string" && l.position && Number.isFinite(l.position.x) && Number.isFinite(l.position.z))
+    .map((l) => ({ keyId: l.key, lockType: String(l.lockType ?? "door"), x: r1(l.position.x), z: r1(l.position.z) }));
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -190,8 +232,9 @@ export function buildBosses(m: any, en: Lang | undefined): BossSpawn[] {
   return [...out.values()];
 }
 
-export function buildMaps(maps: Dict | undefined, en: Lang | undefined): MapMeta {
-  const out: MapMeta = { maps: {}, extracts: {}, bosses: {}, mines: {}, snipers: {} };
+/** `containers` is the lootContainers list from the same maps file (names of container types). */
+export function buildMaps(maps: Dict | undefined, en: Lang | undefined, containers?: Dict): MapMeta {
+  const out: MapMeta = { maps: {}, extracts: {}, bosses: {}, mines: {}, snipers: {}, loot: {}, locks: {} };
   for (const m of list(maps)) {
     if (!m?.id || !m.normalizedName) continue;
     out.maps[m.id] = { name: tr(en, m.name), normalizedName: m.normalizedName };
@@ -201,6 +244,8 @@ export function buildMaps(maps: Dict | undefined, en: Lang | undefined): MapMeta
     out.bosses![m.normalizedName] = buildBosses(m, en);
     out.mines![m.normalizedName] = buildMines(m);
     out.snipers![m.normalizedName] = buildSnipers(m);
+    out.loot![m.normalizedName] = buildLoot(m, containers, en);
+    out.locks![m.normalizedName] = buildLocks(m);
   }
   return out;
 }

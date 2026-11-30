@@ -53,6 +53,38 @@ function buildItems(items, en, traders) {
   }
   return out;
 }
+var LOOT_KIND = {
+  safe: "safe",
+  "bank-safe": "safe",
+  "pc-block": "pc",
+  "buried-barrel-cache": "stash",
+  "ground-cache": "stash",
+  "shturmans-stash": "stash",
+  medcase: "med",
+  "weapon-box": "weapon"
+};
+function buildLoot(m, containers, en) {
+  const types = {};
+  for (const c of list(containers)) {
+    const kind = LOOT_KIND[c?.normalizedName];
+    if (c?.id && kind) types[c.id] = { kind, name: tr(en, c.name) };
+  }
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const l of list(m?.lootContainers)) {
+    const t = types[l?.lootContainer];
+    const p = l?.position;
+    if (!t || !p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    const key = `${t.kind}|${r1(p.x)}|${r1(p.z)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ kind: t.kind, name: t.name, x: r1(p.x), z: r1(p.z) });
+  }
+  return out;
+}
+function buildLocks(m) {
+  return list(m?.locks).filter((l) => typeof l?.key === "string" && l.position && Number.isFinite(l.position.x) && Number.isFinite(l.position.z)).map((l) => ({ keyId: l.key, lockType: String(l.lockType ?? "door"), x: r1(l.position.x), z: r1(l.position.z) }));
+}
 var r1 = (n) => Math.round(n * 10) / 10;
 var buildMines = (m) => buildHazards(m, "minefield");
 var buildSnipers = (m) => buildHazards(m, "sniper");
@@ -106,8 +138,8 @@ function buildBosses(m, en) {
   }
   return [...out.values()];
 }
-function buildMaps(maps, en) {
-  const out = { maps: {}, extracts: {}, bosses: {}, mines: {}, snipers: {} };
+function buildMaps(maps, en, containers) {
+  const out = { maps: {}, extracts: {}, bosses: {}, mines: {}, snipers: {}, loot: {}, locks: {} };
   for (const m of list(maps)) {
     if (!m?.id || !m.normalizedName) continue;
     out.maps[m.id] = { name: tr(en, m.name), normalizedName: m.normalizedName };
@@ -115,6 +147,8 @@ function buildMaps(maps, en) {
     out.bosses[m.normalizedName] = buildBosses(m, en);
     out.mines[m.normalizedName] = buildMines(m);
     out.snipers[m.normalizedName] = buildSnipers(m);
+    out.loot[m.normalizedName] = buildLoot(m, containers, en);
+    out.locks[m.normalizedName] = buildLocks(m);
   }
   return out;
 }
@@ -218,12 +252,14 @@ function applyFixes(dataset, mode, data, fixes) {
   for (const f of fixes) {
     if (f.enabled === false || f.dataset !== dataset || f.mode !== "both" && f.mode !== mode || !isObj(f.patch) || !f.target) continue;
     if (dataset === "maps") {
-      if (!["extracts", "bosses", "addBosses", "mines", "snipers"].some((k) => Array.isArray(f.patch[k]))) continue;
+      if (!["extracts", "bosses", "addBosses", "mines", "snipers", "loot", "locks"].some((k) => Array.isArray(f.patch[k]))) continue;
       if (Array.isArray(f.patch.extracts)) out = { ...out, extracts: { ...out.extracts, [f.target]: f.patch.extracts } };
       if (Array.isArray(f.patch.bosses)) out = { ...out, bosses: { ...out.bosses ?? {}, [f.target]: f.patch.bosses } };
       if (Array.isArray(f.patch.addBosses)) out = { ...out, bosses: { ...out.bosses ?? {}, [f.target]: [...out.bosses?.[f.target] ?? [], ...f.patch.addBosses] } };
       if (Array.isArray(f.patch.mines)) out = { ...out, mines: { ...out.mines ?? {}, [f.target]: f.patch.mines } };
       if (Array.isArray(f.patch.snipers)) out = { ...out, snipers: { ...out.snipers ?? {}, [f.target]: f.patch.snipers } };
+      if (Array.isArray(f.patch.loot)) out = { ...out, loot: { ...out.loot ?? {}, [f.target]: f.patch.loot } };
+      if (Array.isArray(f.patch.locks)) out = { ...out, locks: { ...out.locks ?? {}, [f.target]: f.patch.locks } };
     } else if (dataset === "tasks" && f.target.includes("/")) {
       const [taskId, objId] = f.target.split("/");
       const t = out.find((x) => x?.id === taskId);
@@ -268,7 +304,8 @@ Deno.serve(async (req) => {
       return r.data;
     };
     const T = fix("traders", buildTraders(await get(mode, "traders"), await get(mode, "traders_en")));
-    const M = fix("maps", buildMaps((await get(mode, "maps")).maps, await get(mode, "maps_en")));
+    const mapsFile = await get(mode, "maps");
+    const M = fix("maps", buildMaps(mapsFile.maps, await get(mode, "maps_en"), mapsFile.lootContainers));
     const I = fix("items", buildItems((await get(mode, "items")).items, await get(mode, "items_en"), T));
     const tasks = fix("tasks", buildTasks((await get(mode, "tasks")).tasks, await get(mode, "tasks_en"), I, T, M.maps));
     fix("hideout", buildHideout(await get(mode, "hideout"), await get(mode, "hideout_en"), I, T));

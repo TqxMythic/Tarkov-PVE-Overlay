@@ -247,3 +247,27 @@ svg.zones.sniper .hatch { fill: rgba(201, 71, 58, .22); }
 .am-table td.msg { text-align: left; color: var(--mute); }
 .ac.s0 { background: #6b2a24; color: var(--ink); } .ac.s1 { background: #8a3a2a; color: var(--ink); } .ac.s2 { background: #a8562e; }
 .ac.s3 { background: #b98a3a; } .ac.s4 { background: #a9a24a; } .ac.s5 { background: #7fa556; } .ac.s6 { background: #5c9a5a; }
+
+/* Keep-or-sell flag in the price check */
+.keep { margin: 0 0 calc(var(--u) * 8); padding: calc(var(--u) * 5) calc(var(--u) * 8); border-left: 3px solid var(--mute); background: rgba(255, 255, 255, .04); }
+.keep b { display: block; font-size: calc(var(--u) * 14); letter-spacing: .06em; }
+.keep.v-keep { border-color: var(--green); } .keep.v-keep b { color: var(--green); }
+.keep.v-maybe { border-color: var(--tan); } .keep.v-maybe b { color: var(--tan); }
+.keep.v-sell { border-color: #c9473a; } .keep.v-sell b { color: #e07a6e; }
+.kr { display: grid; grid-template-columns: auto 1fr auto; gap: calc(var(--u) * 8); font-size: calc(var(--u) * 12); }
+.kr .k { white-space: nowrap; }
+.kr span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Loot containers and locked doors */
+.loot { position: absolute; transform: translate(-50%, -50%); padding: 0 calc(var(--u) * 2); min-width: calc(var(--u) * 10);
+        font: 700 calc(var(--u) * 8)/1.25 system-ui, sans-serif; text-align: center; color: #0c0d0c; border-radius: 2px; box-shadow: 0 0 0 1px #0c0d0c; }
+.loot.safe { background: #e0c35a; } .loot.pc { background: #6fb3d9; } .loot.stash { background: #b58ad6; }
+.loot.med { background: #e9e4d0; color: #b8322a; } .loot.weapon { background: #9aa36b; }
+.lock { position: absolute; width: calc(var(--u) * 11); height: calc(var(--u) * 11); margin: calc(var(--u) * -5.5) 0 0 calc(var(--u) * -5.5);
+        color: #cfc9b4; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.lock svg { width: 100%; height: 100%; display: block; }
+.lock.marked { color: #e0574a; }
+.lock.quest { color: #f2c94c; width: calc(var(--u) * 14); height: calc(var(--u) * 14); margin: calc(var(--u) * -7) 0 0 calc(var(--u) * -7); z-index: 2; }
+.lock span { position: absolute; left: 115%; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: calc(var(--u) * 11); text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.mini .loot { font-size: calc(var(--u) * 6); min-width: calc(var(--u) * 7); }
+.bz { color: #e07a6e; }

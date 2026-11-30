@@ -102,12 +102,12 @@ export function getItems(mode: GameMode) {
 }
 
 export function getMapMeta(mode: GameMode) {
-  // "maps4": copies cached before 0.2.1 lack sniper areas (and older ones boss spawns or minefields).
-  return cached<MapMeta>(`j-maps4-${mode}`, 24 * HOUR, async () => {
+  // "maps5": copies cached before 0.2.4 lack loot and locks (older ones snipers, bosses, mines).
+  return cached<MapMeta>(`j-maps5-${mode}`, 24 * HOUR, async () => {
     const db = await fromDb<MapMeta>(mode, "maps");
     if (db) return db;
     const [data, en] = await Promise.all([fetchJson<{ maps: unknown }>(mode, "maps"), fetchJson<Lang>(mode, "maps_en")]);
-    return buildMaps(data.maps as Record<string, unknown>, en);
+    return buildMaps(data.maps as Record<string, unknown>, en, (data as { lootContainers?: Record<string, unknown> }).lootContainers);
   });
 }
 

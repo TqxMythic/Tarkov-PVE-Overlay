@@ -1,6 +1,8 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.2.3:** the raid timer now also stops when you die, not only when you extract. Also recent: full map zoom (F4, or scroll and drag with a cursor), scav sniper areas, boss skulls at each real spawn spot, minefields.
+**New in 0.2.4:** price check (F5) now says **Keep**, **Maybe** or **Sell** for each item, based on your tracked quests, hideout upgrades and Kappa quests. Maps show loot spots (safes, PC blocks, caches, med cases; weapon boxes off by default) and locked doors with their key: marked rooms in red, keys your tracked quests need in gold. The full map also lists each boss's spawn chance at the bottom. Toggle any of these in Settings → Map.
+
+Also recent: raid timer stops when you die, full map zoom (F4), scav sniper areas, boss skulls, minefields.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.
