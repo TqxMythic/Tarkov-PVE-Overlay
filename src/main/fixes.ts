@@ -6,7 +6,8 @@ export interface Fix {
   id?: number;
   mode: "pve" | "regular" | "both";
   dataset: string;
-  /** Item / quest / station id; "questId/objectiveId" for one quest step; map normalizedName for maps. */
+  /** Item / quest / station id; "questId/objectiveId" for one quest step; map normalizedName for maps
+   *  (maps patches: extracts, bosses, addBosses, mines, snipers). */
   target: string;
   /** Merged into the target. {"_delete": true} removes it. A target that doesn't exist is added. */
   patch: Record<string, unknown>;
@@ -44,10 +45,13 @@ export function applyFixes<T>(dataset: string, mode: "pve" | "regular", data: T,
     if (dataset === "maps") {
       // maps: { maps, extracts: {normalizedName → Extract[]}, bosses: {normalizedName → BossSpawn[]} };
       // a fix replaces a map's extracts, boss spawns and/or minefields.
-      if (!Array.isArray(f.patch.extracts) && !Array.isArray(f.patch.bosses) && !Array.isArray(f.patch.mines)) continue;
+      if (!["extracts", "bosses", "addBosses", "mines", "snipers"].some((k) => Array.isArray(f.patch[k]))) continue;
       if (Array.isArray(f.patch.extracts)) out = { ...out, extracts: { ...out.extracts, [f.target]: f.patch.extracts } };
       if (Array.isArray(f.patch.bosses)) out = { ...out, bosses: { ...(out.bosses ?? {}), [f.target]: f.patch.bosses } };
+      // addBosses: extra spawn spots on top of tarkov.dev's (bosses replaces the whole list).
+      if (Array.isArray(f.patch.addBosses)) out = { ...out, bosses: { ...(out.bosses ?? {}), [f.target]: [...(out.bosses?.[f.target] ?? []), ...f.patch.addBosses] } };
       if (Array.isArray(f.patch.mines)) out = { ...out, mines: { ...(out.mines ?? {}), [f.target]: f.patch.mines } };
+      if (Array.isArray(f.patch.snipers)) out = { ...out, snipers: { ...(out.snipers ?? {}), [f.target]: f.patch.snipers } };
     } else if (dataset === "tasks" && f.target.includes("/")) {
       const [taskId, objId] = f.target.split("/");
       const t = (out as any[]).find((x) => x?.id === taskId);

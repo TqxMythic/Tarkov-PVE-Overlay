@@ -54,11 +54,13 @@ function buildItems(items, en, traders) {
   return out;
 }
 var r1 = (n) => Math.round(n * 10) / 10;
-function buildMines(m) {
+var buildMines = (m) => buildHazards(m, "minefield");
+var buildSnipers = (m) => buildHazards(m, "sniper");
+function buildHazards(m, type) {
   const out = [];
   const seen = /* @__PURE__ */ new Set();
   for (const h of list(m?.hazards)) {
-    if (h?.hazardType !== "minefield") continue;
+    if (h?.hazardType !== type) continue;
     const outline = list(h.outline).filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z)).map((p) => [r1(p.x), r1(p.z)]);
     if (outline.length < 3) continue;
     const key = outline.map((p) => p.join(",")).join(";");
@@ -70,10 +72,19 @@ function buildMines(m) {
   return out;
 }
 var BOSS_MOB = /^(boss|infectedTagilla$|sectantPriest$)/;
-var mid = (ps) => {
-  const ok = ps.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z));
-  return ok.length ? { x: ok.reduce((a, p) => a + p.x, 0) / ok.length, z: ok.reduce((a, p) => a + p.z, 0) / ok.length } : null;
-};
+function spots(ps) {
+  const groups = [];
+  for (const p of ps) {
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    const g = groups.find((g2) => Math.hypot(g2.x - p.x, g2.z - p.z) < 100);
+    if (g) {
+      g.x = (g.x * g.n + p.x) / (g.n + 1);
+      g.z = (g.z * g.n + p.z) / (g.n + 1);
+      g.n++;
+    } else groups.push({ x: p.x, z: p.z, n: 1 });
+  }
+  return groups.map((g) => ({ x: Math.round(g.x * 10) / 10, z: Math.round(g.z * 10) / 10 }));
+}
 function buildBosses(m, en) {
   const out = /* @__PURE__ */ new Map();
   for (const b of list(m?.bosses)) {
@@ -83,24 +94,27 @@ function buildBosses(m, en) {
     for (const l of list(b.spawnLocations)) {
       const key = l?.spawnKey ?? l?.name;
       if (typeof key !== "string") continue;
-      const at = mid(list(l.positions)) ?? mid(list(m.spawns).filter((s) => s?.zoneName === key).map((s) => s.position));
-      if (!at) continue;
+      let at = spots(list(l.positions));
+      if (!at.length) at = spots(list(m.spawns).filter((s) => s?.zoneName === key).map((s) => s.position));
       const name = tr(en, b.mob);
-      const id = `${name}|${key}`;
-      const prev = out.get(id);
-      if (!prev || prev.chance < chance) out.set(id, { name, chance, zone: tr(en, l.name ?? key), x: at.x, z: at.z });
+      at.forEach((p, i) => {
+        const id = `${name}|${key}|${i}`;
+        const prev = out.get(id);
+        if (!prev || prev.chance < chance) out.set(id, { name, chance, zone: tr(en, l.name ?? key), x: p.x, z: p.z });
+      });
     }
   }
   return [...out.values()];
 }
 function buildMaps(maps, en) {
-  const out = { maps: {}, extracts: {}, bosses: {}, mines: {} };
+  const out = { maps: {}, extracts: {}, bosses: {}, mines: {}, snipers: {} };
   for (const m of list(maps)) {
     if (!m?.id || !m.normalizedName) continue;
     out.maps[m.id] = { name: tr(en, m.name), normalizedName: m.normalizedName };
     out.extracts[m.normalizedName] = list(m.extracts).filter((e) => e?.position && Number.isFinite(e.position.x) && Number.isFinite(e.position.z)).map((e) => ({ name: tr(en, e.name), faction: e.faction ?? "shared", x: e.position.x, z: e.position.z }));
     out.bosses[m.normalizedName] = buildBosses(m, en);
     out.mines[m.normalizedName] = buildMines(m);
+    out.snipers[m.normalizedName] = buildSnipers(m);
   }
   return out;
 }
@@ -204,10 +218,12 @@ function applyFixes(dataset, mode, data, fixes) {
   for (const f of fixes) {
     if (f.enabled === false || f.dataset !== dataset || f.mode !== "both" && f.mode !== mode || !isObj(f.patch) || !f.target) continue;
     if (dataset === "maps") {
-      if (!Array.isArray(f.patch.extracts) && !Array.isArray(f.patch.bosses) && !Array.isArray(f.patch.mines)) continue;
+      if (!["extracts", "bosses", "addBosses", "mines", "snipers"].some((k) => Array.isArray(f.patch[k]))) continue;
       if (Array.isArray(f.patch.extracts)) out = { ...out, extracts: { ...out.extracts, [f.target]: f.patch.extracts } };
       if (Array.isArray(f.patch.bosses)) out = { ...out, bosses: { ...out.bosses ?? {}, [f.target]: f.patch.bosses } };
+      if (Array.isArray(f.patch.addBosses)) out = { ...out, bosses: { ...out.bosses ?? {}, [f.target]: [...out.bosses?.[f.target] ?? [], ...f.patch.addBosses] } };
       if (Array.isArray(f.patch.mines)) out = { ...out, mines: { ...out.mines ?? {}, [f.target]: f.patch.mines } };
+      if (Array.isArray(f.patch.snipers)) out = { ...out, snipers: { ...out.snipers ?? {}, [f.target]: f.patch.snipers } };
     } else if (dataset === "tasks" && f.target.includes("/")) {
       const [taskId, objId] = f.target.split("/");
       const t = out.find((x) => x?.id === taskId);

@@ -71,6 +71,7 @@ export interface Settings {
     questMarkers: boolean;
     bossMarkers: boolean;
     mineMarkers: boolean;
+    sniperMarkers: boolean;
   };
   screenshots: {
     /** Leave null for Documents\Escape From Tarkov\Screenshots. */
@@ -138,6 +139,8 @@ export interface MapAssets {
   extracts: Extract[];
   bosses: BossSpawn[];
   mines: MineField[];
+  /** Areas scav snipers cover (same shape as minefields). */
+  snipers: MineField[];
 }
 
 /** "regular" is PVP. */

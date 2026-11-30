@@ -53,6 +53,10 @@ assert.deepEqual(J.buildMaps({ m: { id: "m", name: "x", ...bossMap } }, {}).boss
 const field = { hazardType: "minefield", position: { x: 5, z: 6 }, outline: [{ x: 0, z: 0 }, { x: 10.04, z: 0 }, { x: 10, z: 12 }] };
 const MN = J.buildMines({ hazards: [field, field, { hazardType: "sniper", outline: field.outline }, { hazardType: "minefield", outline: [{ x: 1, z: 1 }] }] });
 assert.deepEqual(MN, [{ x: 5, z: 6, outline: [[0, 0], [10, 0], [10, 12]] }]);
+assert.equal(J.buildSnipers({ hazards: [field, { hazardType: "sniper", outline: field.outline }] }).length, 1);
+// A zone with spots on both sides of the map gets a marker on each side, not one in between.
+const split = J.buildBosses({ bosses: [{ mob: "bossKnight", spawnChance: 0.3, spawnLocations: [{ name: "Z", spawnKey: "Z", positions: [{ x: 450, z: 100 }, { x: 460, z: 120 }, { x: -580, z: 110 }] }] }] }, {});
+assert.deepEqual(split.map((b) => [b.x, b.z]), [[455, 110], [-580, 110]]);
 assert.deepEqual(M.maps.m1, { name: "Customs", normalizedName: "customs" });
 assert.deepEqual(M.extracts.customs, [{ name: "Railroad", faction: "pmc", x: 1, z: 2 }]);
 

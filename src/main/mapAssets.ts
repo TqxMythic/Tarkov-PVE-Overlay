@@ -13,7 +13,7 @@ export async function getMapAssets(key: string, gameMode: GameMode): Promise<Map
   if (!config) return null;
   const [svg, meta] = await Promise.all([getSvg(key, config.svgPath), getMapMeta(gameMode)]);
   if (meta.error) console.warn("Map data:", meta.error);
-  return { config, svg, extracts: meta.value?.extracts[key] ?? [], bosses: meta.value?.bosses?.[key] ?? [], mines: meta.value?.mines?.[key] ?? [] };
+  return { config, svg, extracts: meta.value?.extracts[key] ?? [], bosses: meta.value?.bosses?.[key] ?? [], mines: meta.value?.mines?.[key] ?? [], snipers: meta.value?.snipers?.[key] ?? [] };
 }
 
 async function getSvg(key: string, url: string): Promise<string | null> {

@@ -116,16 +116,22 @@ export interface MapMeta {
   bosses?: Dict<BossSpawn[]>;
   /** normalizedName → minefields (missing in data saved before 0.2.0). */
   mines?: Dict<MineField[]>;
+  /** normalizedName → scav sniper areas (missing in data saved before 0.2.1). */
+  snipers?: Dict<MineField[]>;
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Minefield outlines on a map (tarkov.dev's hazards of type "minefield"). */
-export function buildMines(m: any): MineField[] {
+export const buildMines = (m: any) => buildHazards(m, "minefield");
+/** Areas covered by scav snipers (hazards of type "sniper"). */
+export const buildSnipers = (m: any) => buildHazards(m, "sniper");
+
+function buildHazards(m: any, type: string): MineField[] {
   const out: MineField[] = [];
   const seen = new Set<string>();
   for (const h of list(m?.hazards)) {
-    if (h?.hazardType !== "minefield") continue;
+    if (h?.hazardType !== type) continue;
     const outline = list(h.outline)
       .filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z))
       .map((p) => [r1(p.x), r1(p.z)] as [number, number]);
@@ -143,10 +149,23 @@ export function buildMines(m: any): MineField[] {
 
 // Bosses and boss-like spawns worth a marker; regular PMC/Rogue/raider spawns are left out.
 const BOSS_MOB = /^(boss|infectedTagilla$|sectantPriest$)/;
-const mid = (ps: any[]) => {
-  const ok = ps.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z));
-  return ok.length ? { x: ok.reduce((a, p) => a + p.x, 0) / ok.length, z: ok.reduce((a, p) => a + p.z, 0) / ok.length } : null;
-};
+/**
+ * Groups spawn points that lie within 100 m of each other and returns each group's middle.
+ * (One zone can hold spots on opposite sides of a map; averaging them all lands in between.)
+ */
+function spots(ps: any[]): { x: number; z: number }[] {
+  const groups: { x: number; z: number; n: number }[] = [];
+  for (const p of ps) {
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    const g = groups.find((g) => Math.hypot(g.x - p.x, g.z - p.z) < 100);
+    if (g) {
+      g.x = (g.x * g.n + p.x) / (g.n + 1);
+      g.z = (g.z * g.n + p.z) / (g.n + 1);
+      g.n++;
+    } else groups.push({ x: p.x, z: p.z, n: 1 });
+  }
+  return groups.map((g) => ({ x: Math.round(g.x * 10) / 10, z: Math.round(g.z * 10) / 10 }));
+}
 
 /** Where each boss can spawn on a map: the middle of each spawn zone, with the boss's spawn chance. */
 export function buildBosses(m: any, en: Lang | undefined): BossSpawn[] {
@@ -158,19 +177,21 @@ export function buildBosses(m: any, en: Lang | undefined): BossSpawn[] {
     for (const l of list(b.spawnLocations)) {
       const key = l?.spawnKey ?? l?.name;
       if (typeof key !== "string") continue;
-      const at = mid(list(l.positions)) ?? mid(list(m.spawns).filter((s) => s?.zoneName === key).map((s) => s.position));
-      if (!at) continue;
+      let at = spots(list(l.positions));
+      if (!at.length) at = spots(list(m.spawns).filter((s) => s?.zoneName === key).map((s) => s.position));
       const name = tr(en, b.mob);
-      const id = `${name}|${key}`;
-      const prev = out.get(id);
-      if (!prev || prev.chance < chance) out.set(id, { name, chance, zone: tr(en, l.name ?? key), x: at.x, z: at.z });
+      at.forEach((p, i) => {
+        const id = `${name}|${key}|${i}`;
+        const prev = out.get(id);
+        if (!prev || prev.chance < chance) out.set(id, { name, chance, zone: tr(en, l.name ?? key), x: p.x, z: p.z });
+      });
     }
   }
   return [...out.values()];
 }
 
 export function buildMaps(maps: Dict | undefined, en: Lang | undefined): MapMeta {
-  const out: MapMeta = { maps: {}, extracts: {}, bosses: {}, mines: {} };
+  const out: MapMeta = { maps: {}, extracts: {}, bosses: {}, mines: {}, snipers: {} };
   for (const m of list(maps)) {
     if (!m?.id || !m.normalizedName) continue;
     out.maps[m.id] = { name: tr(en, m.name), normalizedName: m.normalizedName };
@@ -179,6 +200,7 @@ export function buildMaps(maps: Dict | undefined, en: Lang | undefined): MapMeta
       .map((e) => ({ name: tr(en, e.name), faction: e.faction ?? "shared", x: e.position.x, z: e.position.z }));
     out.bosses![m.normalizedName] = buildBosses(m, en);
     out.mines![m.normalizedName] = buildMines(m);
+    out.snipers![m.normalizedName] = buildSnipers(m);
   }
   return out;
 }

@@ -1,6 +1,6 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.2.0:** minefields on the map and minimap: hatched outlines with a mine icon, from tarkov.dev (Settings → Map to turn off). Also recent: boss spawn skulls, and access keys checked online.
+**New in 0.2.1:** scav sniper areas on the map and minimap (red outlines with a scope icon), with their own switch in Settings → Map. Boss skulls that sat between two far-apart spawn spots (like Knight on Shoreline) now show at each real spot. Also recent: minefields, boss spawn skulls, online access keys.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

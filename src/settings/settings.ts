@@ -55,6 +55,7 @@
     { id: "questMarkers", get: (s) => s.minimap.questMarkers, patch: (v) => ({ minimap: { questMarkers: v } }) },
     { id: "bossMarkers", get: (s) => s.minimap.bossMarkers, patch: (v) => ({ minimap: { bossMarkers: v } }) },
     { id: "mineMarkers", get: (s) => s.minimap.mineMarkers, patch: (v) => ({ minimap: { mineMarkers: v } }) },
+    { id: "sniperMarkers", get: (s) => s.minimap.sniperMarkers, patch: (v) => ({ minimap: { sniperMarkers: v } }) },
     { id: "holdToPeek", get: (s) => s.minimap.holdToPeek, patch: (v) => ({ minimap: { holdToPeek: v } }) },
     { id: "showTracker", get: (s) => s.show.tracker, patch: (v) => ({ show: { tracker: v } }) },
     { id: "onlyThisMap", get: (s) => s.tracker.onlyThisMap, patch: (v) => ({ tracker: { onlyThisMap: v } }) },
