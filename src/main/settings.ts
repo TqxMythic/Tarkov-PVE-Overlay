@@ -7,7 +7,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gameMode: "pve",
   panelOpacity: 0.8,
   uiScale: 1,
-  show: { clock: true, banner: true, betweenAuto: true, tracker: true },
+  show: { clock: true, banner: true, betweenAuto: true, tracker: true, traders: true, goons: true, fleaFee: true, scavTimer: true },
   tracker: { onlyThisMap: true, autoTrack: false },
   hotkeys: {
     togglePanels: "F7",
@@ -25,7 +25,6 @@ export const DEFAULT_SETTINGS: Settings = {
   minimap: { shape: "circle", radiusMeters: 120, size: 170, fullSize: 420, startMode: "off", holdToPeek: true, questMarkers: true, questColor: "#a8966a", bossMarkers: true, mineMarkers: true, sniperMarkers: true, keyMarkers: true, trail: true, loot: { safe: true, pc: true, stash: true, med: true, weapon: false } },
   alerts: { matchFound: true, raidStarting: true, scavReady: true, failedQuest: true, volume: 0.6, scavCooldownMin: 0 },
   squad: { name: "", code: null },
-  tarkovTracker: { pve: "", regular: "" },
   screenshots: { folder: null, recycleAfterRead: true },
 };
 
@@ -65,7 +64,7 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, any>;
   const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, any>) : {});
   const hk = obj(raw.hotkeys), mm = obj(raw.minimap), sh = obj(raw.screenshots), show = obj(raw.show), tr = obj(raw.tracker);
-  const al = obj(raw.alerts), sq = obj(raw.squad), tt = obj(raw.tarkovTracker);
+  const al = obj(raw.alerts), sq = obj(raw.squad);
   return {
     gameMode: pick(raw.gameMode, ["pve", "regular"], base.gameMode),
     panelOpacity: num(raw.panelOpacity, 0.4, 1, base.panelOpacity),
@@ -75,6 +74,10 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
       banner: bool(show.banner, base.show.banner),
       betweenAuto: bool(show.betweenAuto, base.show.betweenAuto),
       tracker: bool(show.tracker, base.show.tracker),
+      traders: bool(show.traders, base.show.traders),
+      goons: bool(show.goons, base.show.goons),
+      fleaFee: bool(show.fleaFee, base.show.fleaFee),
+      scavTimer: bool(show.scavTimer, base.show.scavTimer),
     },
     tracker: {
       onlyThisMap: bool(tr.onlyThisMap, base.tracker.onlyThisMap),
@@ -127,7 +130,6 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
       name: typeof sq.name === "string" ? sq.name.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 24) : base.squad.name,
       code: sq.code === null || sq.code === "" ? null : squadCode(sq.code) ?? base.squad.code,
     },
-    tarkovTracker: { pve: ttToken(tt.pve, "PVE_", base.tarkovTracker.pve), regular: ttToken(tt.regular, "PVP_", base.tarkovTracker.regular) },
     screenshots: {
       folder: path(sh.folder, base.screenshots.folder),
       recycleAfterRead: bool(sh.recycleAfterRead, base.screenshots.recycleAfterRead),
@@ -161,10 +163,3 @@ export function squadCode(v: unknown): string | null {
   return /^[A-HJ-NP-Z2-9]{12}$/.test(c) ? `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}` : null;
 }
 
-/** A TarkovTracker token for the right mode, "" to turn it off; anything else keeps the old one. */
-function ttToken(v: unknown, prefix: string, fallback: string): string {
-  if (v === "" || v === null) return "";
-  if (typeof v !== "string") return fallback;
-  const t = v.trim();
-  return t.startsWith(prefix) && /^[A-Za-z0-9_\-]{8,200}$/.test(t) ? t : fallback;
-}

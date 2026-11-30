@@ -26,6 +26,12 @@
         <span class="ctl"><input type="checkbox" id="showBanner" class="switch"></span></label>
       <label class="row" for="betweenAuto"><span>Open between-raid panels after a raid<small>Quests, best crafts, flea sales, last raid</small></span>
         <span class="ctl"><input type="checkbox" id="betweenAuto" class="switch"></span></label>
+      <label class="row" for="showTraders"><span>Trader restock times<small>In the between-raid panels</small></span>
+        <span class="ctl"><input type="checkbox" id="showTraders" class="switch"></span></label>
+      <label class="row" for="showGoons"><span>Goons sightings<small>Recent reports from tarkov.dev, in the between-raid panels</small></span>
+        <span class="ctl"><input type="checkbox" id="showGoons" class="switch"></span></label>
+      <label class="row" for="showFleaFee"><span>Flea fee in the price check<small>What listing costs and what you'd get after it</small></span>
+        <span class="ctl"><input type="checkbox" id="showFleaFee" class="switch"></span></label>
     </section>
 
     <section>
@@ -40,12 +46,14 @@
 
     <section>
       <h2>Alerts</h2>
-      <p class="hint">Short chimes from the overlay, so you can tab out while you queue.</p>
+      <p class="hint">Short chimes and reminders. Each one can be turned off.</p>
       <label class="row" for="alertMatch"><span>Raid found<small>When matching finishes</small></span>
         <span class="ctl"><input type="checkbox" id="alertMatch" class="switch"></span></label>
       <label class="row" for="alertStart"><span>Raid starting<small>When the countdown begins</small></span>
         <span class="ctl"><input type="checkbox" id="alertStart" class="switch"></span></label>
-      <label class="row" for="alertScav"><span>Scav ready<small>The strip counts down after a scav raid, then chimes</small></span>
+      <label class="row" for="showScavTimer"><span>Scav timer<small>Counts down on the status panel after a scav raid</small></span>
+        <span class="ctl"><input type="checkbox" id="showScavTimer" class="switch"></span></label>
+      <label class="row" for="alertScav"><span>Scav ready chime<small>When your scav is ready again</small></span>
         <span class="ctl"><input type="checkbox" id="alertScav" class="switch"></span></label>
       <label class="row" for="alertFailed"><span>Failed quest reminder<small>A note on screen when a quest fails, so you restart it</small></span>
         <span class="ctl"><input type="checkbox" id="alertFailed" class="switch"></span></label>
@@ -64,24 +72,13 @@
 
     <section>
       <h2>Squad</h2>
-      <p class="hint">Friends who enter the same squad code see what each other still needs: items for tracked quests and next hideout upgrades. They show in the price check and the between-raid panels. Only those items and your squad name are shared.</p>
+      <p class="hint">Off until you enter a code. Friends who enter the same squad code see what each other still needs: items for tracked quests and next hideout upgrades. They show in the price check and the between-raid panels, and stay up to date by themselves. Only those items and your squad name are shared.</p>
       <label class="stack" for="squadName"><span>Your name in the squad</span>
         <input type="text" id="squadName" maxlength="24" placeholder="Squadmate" spellcheck="false"></label>
       <label class="stack" for="squadCode"><span>Squad code<small>Give it only to your friends</small></span>
         <input type="text" id="squadCode" maxlength="14" placeholder="ABCD-EFGH-JKLM" spellcheck="false" autocomplete="off"></label>
       <div class="row"><span id="squadStatus" class="hint">Not in a squad</span>
         <span class="ctl"><button type="button" id="squadNew">New code</button><button type="button" id="squadCopy">Copy</button><button type="button" id="squadLeave" class="quiet">Leave</button></span></div>
-    </section>
-
-    <section>
-      <h2>TarkovTracker (optional)</h2>
-      <p class="hint">If you use <a href="https://tarkovtracker.org" target="_blank">TarkovTracker</a>, paste a token from its settings page. Quests the game logs as finished or failed, and steps you tick, are marked there too. Import reads your progress from it once.</p>
-      <label class="stack" for="ttPve"><span>PVE token<small>Starts with PVE_</small></span>
-        <input type="password" id="ttPve" placeholder="Off" spellcheck="false" autocomplete="off"></label>
-      <label class="stack" for="ttPvp"><span>PVP token<small>Starts with PVP_</small></span>
-        <input type="password" id="ttPvp" placeholder="Off" spellcheck="false" autocomplete="off"></label>
-      <div class="row"><span id="ttStatus" class="hint"></span>
-        <span class="ctl"><button type="button" id="ttImportPve">Import PVE</button><button type="button" id="ttImportPvp">Import PVP</button></span></div>
     </section>
 
     <section>
@@ -178,7 +175,7 @@
 
     <section>
       <h2>About</h2>
-      <p class="hint credits">Maps by <a href="https://tarkov.dev" target="_blank">tarkov.dev</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a>. Game data from <a href="https://tarkov.dev" target="_blank">tarkov.dev</a>. Optional progress sync with <a href="https://tarkovtracker.org" target="_blank">TarkovTracker</a>.</p>
+      <p class="hint credits">Maps by <a href="https://tarkov.dev" target="_blank">tarkov.dev</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a>. Game data from <a href="https://tarkov.dev" target="_blank">tarkov.dev</a>.</p>
       <p class="hint">The overlay is free and stays free. It never reads or changes the game's memory, files or network traffic.</p>
     </section>
   </main>

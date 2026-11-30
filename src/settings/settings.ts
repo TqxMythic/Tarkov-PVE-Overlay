@@ -71,6 +71,10 @@
     { id: "lootWeapon", get: (s) => s.minimap.loot.weapon, patch: (v) => ({ minimap: { loot: { weapon: v } } }) },
     { id: "holdToPeek", get: (s) => s.minimap.holdToPeek, patch: (v) => ({ minimap: { holdToPeek: v } }) },
     { id: "showTracker", get: (s) => s.show.tracker, patch: (v) => ({ show: { tracker: v } }) },
+    { id: "showTraders", get: (s) => s.show.traders, patch: (v) => ({ show: { traders: v } }) },
+    { id: "showGoons", get: (s) => s.show.goons, patch: (v) => ({ show: { goons: v } }) },
+    { id: "showFleaFee", get: (s) => s.show.fleaFee, patch: (v) => ({ show: { fleaFee: v } }) },
+    { id: "showScavTimer", get: (s) => s.show.scavTimer, patch: (v) => ({ show: { scavTimer: v } }) },
     { id: "onlyThisMap", get: (s) => s.tracker.onlyThisMap, patch: (v) => ({ tracker: { onlyThisMap: v } }) },
     { id: "autoTrack", get: (s) => s.tracker.autoTrack, patch: (v) => ({ tracker: { autoTrack: v } }) },
     { id: "startWithWindows", get: (s) => s.startWithWindows, patch: (v) => ({ startWithWindows: v }) },
@@ -201,8 +205,6 @@
     { id: "shotFolder", get: (s) => s.screenshots.folder, patch: (v) => ({ screenshots: { folder: v } }) },
     { id: "squadName", get: (s) => s.squad.name || null, patch: (v) => ({ squad: { name: v ?? "" } }) },
     { id: "squadCode", get: (s) => s.squad.code, patch: (v) => ({ squad: { code: v } }) },
-    { id: "ttPve", get: (s) => s.tarkovTracker.pve || null, patch: (v) => ({ tarkovTracker: { pve: v ?? "" } }) },
-    { id: "ttPvp", get: (s) => s.tarkovTracker.regular || null, patch: (v) => ({ tarkovTracker: { regular: v ?? "" } }) },
   ];
   for (const t of texts) {
     const input = $<HTMLInputElement>(t.id);
@@ -353,7 +355,7 @@
     if (!packaged) $("startNote").textContent = "Works in the .exe from npm run dist, not when running from source";
   });
 
-  // ---- Alerts, squad, TarkovTracker, credits ------------------------------------------------------
+  // ---- Alerts, squad, credits ------------------------------------------------------
   $("testSound").addEventListener("click", () => api.testSound());
 
   async function squadRefresh() {
@@ -388,14 +390,6 @@
   });
   $("squadCode").addEventListener("change", () => window.setTimeout(() => void squadRefresh(), 300));
 
-  const ttImport = async (mode: "pve" | "regular") => {
-    $("ttStatus").textContent = "Reading TarkovTracker…";
-    const r = await api.tarkovTrackerImport(mode).catch(() => ({ ok: false, message: "Couldn't reach TarkovTracker." }));
-    $("ttStatus").textContent = r.message;
-    if (r.ok) void loadHideout();
-  };
-  $("ttImportPve").addEventListener("click", () => void ttImport("pve"));
-  $("ttImportPvp").addEventListener("click", () => void ttImport("regular"));
 
   // Credit and help links open in your browser (only known sites).
   document.addEventListener("click", (e) => {

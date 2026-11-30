@@ -164,34 +164,6 @@ export class Progress {
     return true;
   }
 
-  /**
-   * Progress read from TarkovTracker: quests it says are done count as finished (logs newer than
-   * what we knew still win), its ticked steps are ticked, and hideout levels only ever go up.
-   * Returns how many things changed.
-   */
-  importProgress(mode: GameMode, p: { finished: string[]; steps: string[]; hideout: Record<string, number> }): { quests: number; steps: number; stations: number } {
-    const m = this.data.modes[mode];
-    let quests = 0, steps = 0, stations = 0;
-    for (const id of p.finished) {
-      const cur = m.quests[id];
-      if (cur?.status === "finished") continue;
-      m.quests[id] = { status: "finished", at: cur?.at ?? 0 };
-      m.tracked = m.tracked.filter((t) => t !== id);
-      quests++;
-    }
-    const done = new Set(m.done);
-    for (const id of p.steps) if (!done.has(id)) (done.add(id), steps++);
-    m.done = [...done];
-    for (const [id, lvl] of Object.entries(p.hideout)) {
-      if (lvl > (m.hideout[id] ?? 0) && lvl <= 10) {
-        m.hideout = { ...m.hideout, [id]: lvl };
-        stations++;
-      }
-    }
-    if (quests || steps || stations) this.saveSoon();
-    return { quests, steps, stations };
-  }
-
   mode(mode: GameMode): ModeProgress {
     return this.data.modes[mode];
   }

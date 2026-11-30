@@ -56,7 +56,7 @@ function renderItem(it: PriceItem): string {
     <div class="pb">
       <div class="row"><span class="k">PVE flea, 24h avg</span><span class="num big">${rub(it.fleaPrice)}</span></div>
       <div class="row"><span class="k">Per slot</span><span class="num">${rub(it.perSlot)}</span></div>${
-        it.fleaFee && it.fleaPrice
+        it.fleaFee && it.fleaPrice && currentSettings?.show.fleaFee !== false
           ? `<div class="row"><span class="k">Flea fee · you get</span><span class="num">${rub(it.fleaFee)} · <span class="g">${rub(it.fleaPrice - it.fleaFee)}</span></span></div>`
           : ""
       }
@@ -313,7 +313,11 @@ window.overlay.onNotify((n) => {
 let scavReadyAt: number | null = null;
 function renderScav() {
   const el = $("scavline");
-  if (!scavReadyAt) {
+  if (!scavReadyAt || currentSettings?.show.scavTimer === false) {
+    if (scavReadyAt && scavReadyAt <= Date.now()) {
+      scavReadyAt = null;
+      if (currentSettings?.alerts.scavReady) chime("scav");
+    }
     el.hidden = true;
     return;
   }
@@ -916,16 +920,17 @@ async function refreshBetween() {
     const m = Math.max(0, Math.round((Date.now() - at) / 60000));
     return m < 60 ? `${m} m ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
   };
-  const tr = d.traders
+  const tr = (currentSettings?.show.traders === false ? [] : d.traders)
     .slice(0, 8)
     .map((t) => `<div class="row"><span>${esc(t.name)}</span><span class="num">${until(t.resetAt)}</span></div>`)
     .join("");
-  const gn = d.goons.length
+  const gn = d.goons.length && currentSettings?.show.goons !== false
     ? `<div class="row total"><span class="k">Goons seen</span><span>${esc(d.goons[0].mapName)} <span class="sub">${agoMin(d.goons[0].at)}</span></span></div>${
         d.goons.length > 1 ? `<div class="sub">${d.goons.slice(1, 4).map((g) => `${esc(g.mapName)} ${agoMin(g.at)}`).join(" · ")}</div>` : ""
       }`
     : "";
   $("bw-traders-panel").hidden = !tr && !gn;
+  $("bw-traders-title").textContent = tr ? "Trader restocks" : "Goons";
   $("bw-traders").innerHTML = tr + gn;
 
   $("bw-cmode").textContent = `${d.mode === "pve" ? "PVE" : "PVP"} prices · profit / hour`;
@@ -1021,6 +1026,8 @@ function applySettings(s: Settings) {
   $("mini").classList.toggle("square", s.minimap.shape === "square");
   currentSettings = s;
   renderTracker();
+  renderScav();
+  void refreshBetween();
   // Sizes changed: rebuild the map at the new size.
   svgFor.clear();
   renderMap();

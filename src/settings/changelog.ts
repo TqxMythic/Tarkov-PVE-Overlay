@@ -3,13 +3,12 @@
 const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   { version: "0.3.0", date: "2026-11-30", changes: [
     "Squads: friends who enter the same squad code (Settings → Squad) see what each other still needs for tracked quests and hideout upgrades. The price check says Keep when a squadmate needs an item, and the between-raid panels list their needs.",
-    "Sound alerts when a raid is found and when it starts, so you can tab out while you queue (Settings → Alerts).",
+    "Sound alerts when a raid is found and when it starts, so you can tab out while you queue (Settings → Alerts). Every new extra can be turned on or off in Settings.",
     "Scav timer: after a scav raid the status panel counts down until your scav is ready, then chimes.",
     "A reminder on screen when a quest fails, and failed quests at the top of the between-raid Quests panel, so you remember to restart them.",
     "Trader restock times and recent Goons sightings in the between-raid panels.",
     "The price check shows the flea fee and what you actually get, and Best place to sell now counts the fee.",
     "Route trail: a dashed line on the map through the spots you took position screenshots at this raid (Settings → Map).",
-    "Optional TarkovTracker sync: paste your token in Settings and finished quests and ticked steps are marked there too. Import reads your progress from it.",
     "Wrong data feedback now asks which item, quest or map it's about, so fixes from players reach everyone faster.",
     "The overlay keeps its own daily backup of the game data and refuses a broken update, so it keeps working if tarkov.dev has a bad day.",
     "Credits: maps by tarkov.dev (CC BY-NC-SA 4.0), in Settings → About.",

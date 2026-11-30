@@ -7,7 +7,7 @@ Tarkov PVE overlay for Windows.
 - **Trader restock times** and recent **Goons sightings** in the between-raid panels.
 - **Flea fee** in the price check; Best place to sell now counts it.
 - **Route trail** on the map through this raid's position screenshots.
-- Optional **TarkovTracker** sync with your own token.
+- Every new extra can be turned on or off in Settings, and squads update by themselves in the background.
 - "Wrong data" feedback asks what it's about, and the overlay keeps a daily backup of its game data.
 
 **How to use**

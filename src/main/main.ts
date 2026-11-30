@@ -3,7 +3,7 @@
 // ToS line (see README): this app never reads or writes game memory, never injects into the game,
 // never reads the screen. It is an ordinary window that sits on top of the game, like Discord's
 // or Overwolf's overlays, and its data comes from public web APIs.
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, screen, shell, Tray } from "electron";
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from "electron";
 import { join } from "node:path";
 import { DEFAULT_SETTINGS, firstRun, loadSettings, normalize, settingsPath, writeSettings } from "./settings";
 import { buildAmmoChart, searchPrices } from "./tarkovApi";
@@ -15,7 +15,6 @@ import { buildBetween } from "./between";
 import { buildQuests } from "./quests";
 import { getGame, getHideout, getTasks } from "./tarkovData";
 import { newSquadCode, Squad } from "./squad";
-import { TarkovTracker } from "./tarkovTracker";
 import { checkNow, openDownload, restartToUpdate, startUpdates, updateState } from "./updater";
 import { TapOrHold, acceleratorToVk, keyStateReader } from "./holdKey";
 import { checkIn, isUnlocked, loadCodeHashes, tryUnlock } from "./access";
@@ -44,7 +43,6 @@ let betweenTimer: NodeJS.Timeout | null = null;
 let questsOpen = false;
 let ammoOpen = false;
 let squad: Squad | null = null;
-let tracker: TarkovTracker | null = null;
 /** Quests started before this (old logs read at startup) are never auto-tracked. */
 const startedAt = Date.now();
 
@@ -348,7 +346,6 @@ function startLogWatcher() {
     // Only what happens while the overlay runs, not old logs read at startup.
     for (const e of events) {
       if (e.kind !== "quest" || e.at <= startedAt || e.mode === "unknown" || e.status === "started") continue;
-      tracker?.quest(e.mode, e.taskId, e.status);
       if (e.status === "failed" && settings.alerts.failedQuest) void notifyFailed(e.mode, e.taskId);
     }
   });
@@ -529,7 +526,7 @@ ipcMain.on("settings-ui:open-folder", (e, which: unknown) => {
 });
 
 /** Credits and help links the Settings window may open in the browser. */
-const LINK_HOSTS = ["tarkov.dev", "creativecommons.org", "github.com", "tarkovtracker.org"];
+const LINK_HOSTS = ["tarkov.dev", "creativecommons.org", "github.com"];
 function allowedLink(url: unknown): url is string {
   if (typeof url !== "string" || url.length > 300) return false;
   try {
@@ -547,19 +544,6 @@ ipcMain.on("settings-ui:test-sound", (e) => {
 });
 ipcMain.handle("settings-ui:squad-new", (e) => (fromSettingsWin(e) ? newSquadCode() : ""));
 ipcMain.handle("settings-ui:squad-status", (e) => (fromSettingsWin(e) && squad ? squad.sync() : null));
-ipcMain.handle("settings-ui:tt-import", async (e, which: unknown) => {
-  if (!fromSettingsWin(e) || !tracker) return { ok: false, message: "Not allowed." };
-  const mode: GameMode = which === "regular" ? "regular" : "pve";
-  if (!tracker.enabled(mode)) return { ok: false, message: "Paste your TarkovTracker token first, then Save." };
-  try {
-    const stations = (await getHideout(mode)).value ?? [];
-    const r = progress.importProgress(mode, await tracker.read(mode, stations));
-    questsChanged();
-    return { ok: true, message: `Imported ${r.quests} finished quests, ${r.steps} steps and ${r.stations} hideout levels.` };
-  } catch (err) {
-    return { ok: false, message: err instanceof Error ? err.message : "Couldn't reach TarkovTracker." };
-  }
-});
 
 // ---- Send feedback (form lives in the Settings window) -----------------------------------------
 let feedbackShot: { name: string; type: string; data: string } | null = null;
@@ -685,7 +669,6 @@ ipcMain.handle("quests:favorite", (_e, id: unknown, on: unknown) => {
 });
 ipcMain.handle("quests:step", (_e, id: unknown, on: unknown) => {
   if (isId(id) && progress.setStepDone(currentGameMode(), id, on === true)) {
-    tracker?.step(currentGameMode(), id, on === true);
     questsChanged();
   }
 });
@@ -753,7 +736,6 @@ function startApp() {
   settings = loadSettings();
   progress = new Progress();
   minimapMode = settings.minimap.startMode;
-  tracker = new TarkovTracker({ token: (m) => settings.tarkovTracker[m], version: app.getVersion(), fetch: (url, init) => net.fetch(url, init) });
   squad = new Squad({
     code: () => settings.squad.code,
     name: () => settings.squad.name,

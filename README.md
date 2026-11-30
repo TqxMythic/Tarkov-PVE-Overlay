@@ -22,8 +22,7 @@ Right now it does six things:
   items and a squad name go through the overlay's own server, from activated PCs.
 - **Alerts** (Settings → Alerts): chimes when a raid is found and when it starts, a scav cooldown timer on the
   status strip, and a reminder when a quest fails. Trader restock times and Goons sightings show between raids.
-- **TarkovTracker sync** (optional): with your own token, quests the logs say you finished or failed and steps
-  you tick are marked on TarkovTracker too, and Import reads your progress from it.
+  Each of these, the flea fee row and the route trail can be turned off in Settings.
 - **Price check** (`F5`): type an item name and get the PVE flea 24h average, price per slot, best trader,
   where to sell it, and which quests need it. For ammo it adds pen, damage, armor damage, frag chance, which
   armor classes it handles, and the other rounds of that caliber with their prices. It also lists trader
@@ -248,7 +247,6 @@ what tools like TarkovMonitor, tarkov.dev and the Overwolf Tarkov apps have used
   **Maps by [tarkov.dev](https://tarkov.dev), licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).**
   Because of that licence the overlay is free and must stay non-commercial. The credit is shown in
   Settings → About and in every release's notes.
-- Optional progress sync uses [TarkovTracker](https://tarkovtracker.org)'s public API with each player's own token.
 - Log line formats and screenshot-position parsing follow
   [TarkovMonitor](https://github.com/the-hideout/TarkovMonitor).
 

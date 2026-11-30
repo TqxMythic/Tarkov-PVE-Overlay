@@ -39,6 +39,14 @@ export interface Settings {
     betweenAuto: boolean;
     /** The tracked-quests panel (top left). */
     tracker: boolean;
+    /** Trader restock times in the between-raid panels. */
+    traders: boolean;
+    /** Recent Goons sightings in the between-raid panels. */
+    goons: boolean;
+    /** The flea fee row in the price check. */
+    fleaFee: boolean;
+    /** The scav cooldown countdown on the status strip. */
+    scavTimer: boolean;
   };
   tracker: {
     /** In raid, only show tracked quests with steps on the map you're on. */
@@ -105,8 +113,6 @@ export interface Settings {
     /** "ABCD-EFGH-JKLM", or null when you're not in a squad. */
     code: string | null;
   };
-  /** Optional: TarkovTracker API tokens (PVE_… / PVP_…) to mark quests done there too. Empty = off. */
-  tarkovTracker: { pve: string; regular: string };
   screenshots: {
     /** Leave null for Documents\Escape From Tarkov\Screenshots. */
     folder: string | null;
@@ -521,8 +527,6 @@ export interface SettingsBridge {
   newSquadCode(): Promise<string>;
   /** Syncs with the squad now; returns who's in it or what went wrong. */
   squadStatus(): Promise<SquadView | null>;
-  /** Checks a TarkovTracker token and reads its progress into the overlay (quests done, steps, hideout). */
-  tarkovTrackerImport(mode: GameMode): Promise<{ ok: boolean; message: string }>;
   /** Opens a credits / help link in the browser (only known sites). */
   openLink(url: string): void;
 }

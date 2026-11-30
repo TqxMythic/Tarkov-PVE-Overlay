@@ -1,5 +1,5 @@
 // 0.3.0: data copy guard, flea fee, trader restocks / Goons / scav cooldown, scav raid detection,
-// squad needs and keep-or-sell, TarkovTracker sync, new settings. Run with: npm test
+// squad needs and keep-or-sell, new settings. Run with: npm test
 const assert = require("assert");
 const Module = require("module");
 const realLoad = Module._load;
@@ -12,7 +12,6 @@ const { RaidParser } = require("../dist/main/logWatcher.js");
 const { buildNeeds } = require("../dist/main/squadNeeds.js");
 const { keepFlag } = require("../dist/main/keep.js");
 const { toPriceItem } = require("../dist/main/tarkovApi.js");
-const { TarkovTracker, parseProgress } = require("../dist/main/tarkovTracker.js");
 const { normalize, squadCode, DEFAULT_SETTINGS } = require("../dist/main/settings.js");
 
 // ---- Sync guard: a new copy that shrank a lot is refused --------------------------------------
@@ -128,62 +127,20 @@ const stations = [
   assert.equal(withFee.bestPlaceMargin, Math.abs(30000 - withFee.fleaFee - 25000));
 }
 
-// ---- TarkovTracker ----------------------------------------------------------------------------
-{
-  const pr = parseProgress(
-    { data: {
-      tasksProgress: [{ id: "t1", complete: true }, { id: "t2", complete: true, failed: true }, { id: "t3", complete: false }, { nope: 1 }],
-      taskObjectivesProgress: [{ id: "o1", complete: true }, { id: "o2", complete: false }],
-      hideoutModulesProgress: [{ id: "s1l1", complete: true }, { id: "s1l2", complete: true }, { id: "unknown", complete: true }],
-    } },
-    stations,
-  );
-  assert.deepEqual(pr, { finished: ["t1"], steps: ["o1"], hideout: { s1: 2 } });
-  assert.deepEqual(parseProgress("junk", stations), { finished: [], steps: [], hideout: {} });
-}
 (async () => {
-  const calls = [];
-  let answer = 429;
-  const tt = new TarkovTracker({
-    token: (m) => (m === "pve" ? "PVE_abcdefgh" : ""),
-    version: "0.3.0",
-    wait: async () => undefined,
-    fetch: async (url, init) => {
-      calls.push({ url, init });
-      const status = answer;
-      answer = 200;
-      return { ok: status < 300, status, headers: { get: () => "1" }, json: async () => ({ data: {} }) };
-    },
-  });
-  tt.quest("regular", "t1", "finished");
-  assert.equal(calls.length, 0, "no PVP token: nothing sent");
-  tt.quest("pve", "t1", "finished");
-  tt.step("pve", "o1", false);
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(calls.length, 3, "retried once after 429, then the step");
-  assert.equal(calls[0].url, "https://api.tarkovtracker.org/progress/task/t1");
-  assert.equal(calls[1].url, calls[0].url);
-  assert.deepEqual(JSON.parse(calls[1].init.body), { state: "completed" });
-  assert.equal(calls[1].init.headers.Authorization, "Bearer PVE_abcdefgh");
-  assert.equal(calls[1].init.headers["User-Agent"], "TarkovPVEOverlay/0.3.0");
-  assert.equal(calls[2].url, "https://api.tarkovtracker.org/progress/task/objective/o1");
-  assert.deepEqual(JSON.parse(calls[2].init.body), { state: "uncompleted" });
-  answer = 401;
-  await assert.rejects(tt.read("pve", stations), /token/);
-
   // ---- Settings -------------------------------------------------------------------------------
   assert.equal(squadCode("abcd efgh jkmn"), "ABCD-EFGH-JKMN");
   assert.equal(squadCode("ABCD-EFGH-JKL1"), null, "1, 0, I and O are never in a code");
   assert.equal(squadCode(42), null);
   const s = normalize({
     squad: { name: "  Sam  ", code: "abcd-efgh-jkmn" },
-    tarkovTracker: { pve: "PVE_abcdefgh123", regular: "PVE_wrongmode1" },
     alerts: { volume: 3, scavCooldownMin: -4, matchFound: "yes" },
     minimap: { trail: false },
   });
   assert.equal(s.squad.code, "ABCD-EFGH-JKMN");
-  assert.equal(s.tarkovTracker.pve, "PVE_abcdefgh123");
-  assert.equal(s.tarkovTracker.regular, "", "a PVE token in the PVP field is refused");
+  assert.equal("tarkovTracker" in s, false, "nothing is sent to other services");
+  assert.equal(s.show.traders && s.show.goons && s.show.fleaFee && s.show.scavTimer, true, "new extras start on");
+  assert.equal(normalize({ show: { goons: false } }).show.goons, false, "and can be turned off");
   assert.equal(s.alerts.volume, 1);
   assert.equal(s.alerts.scavCooldownMin, 0);
   assert.equal(s.alerts.matchFound, DEFAULT_SETTINGS.alerts.matchFound);

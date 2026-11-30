@@ -221,7 +221,7 @@ export interface StationInfo {
   name: string;
   normalizedName: string;
   levels: {
-    /** tarkov.dev's id for this level (TarkovTracker uses it too); missing in data saved before 0.3.0. */
+    /** tarkov.dev's id for this level missing in data saved before 0.3.0. */
     id?: string;
     level: number;
     constructionTime: number;
