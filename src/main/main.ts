@@ -99,10 +99,27 @@ function setClickThrough(w: BrowserWindow, on: boolean) {
 
 function togglePanels() {
   if (!win) return;
-  panelsVisible = !panelsVisible;
-  if (!panelsVisible && priceOpen) setPriceOpen(false);
-  if (!panelsVisible && questsOpen) setQuestPickerOpen(false);
-  win.webContents.send("overlay:toggle-panels", panelsVisible);
+  if (panelsVisible && priceOpen) setPriceOpen(false);
+  if (panelsVisible && questsOpen) setQuestPickerOpen(false);
+  if (panelsVisible && ammoOpen) setAmmoOpen(false);
+  setPanelsVisible(!panelsVisible);
+}
+
+/**
+ * Shows or hides the panels. With every panel hidden the overlay window itself is hidden too, so
+ * there's no full-screen see-through window sitting on top of the game: Windows can then give
+ * Tarkov its fastest way to the screen, and the hidden page's timers slow down.
+ */
+function setPanelsVisible(visible: boolean) {
+  if (!win) return;
+  panelsVisible = visible;
+  win.webContents.send("overlay:toggle-panels", visible);
+  if (!visible) win.hide();
+  else if (!win.isVisible()) {
+    win.showInactive();
+    // Windows can drop the window's top-most level while it's hidden.
+    win.setAlwaysOnTop(true, "screen-saver");
+  }
 }
 
 function setPriceOpen(open: boolean) {
@@ -111,8 +128,7 @@ function setPriceOpen(open: boolean) {
   if (open && ammoOpen) setAmmoOpen(false);
   priceOpen = open;
   if (open && !panelsVisible) {
-    panelsVisible = true;
-    win.webContents.send("overlay:toggle-panels", true);
+    setPanelsVisible(true);
   }
   // While the price check is open the overlay takes keyboard and mouse input; Esc gives it back.
   setClickThrough(win, !open);
@@ -128,8 +144,7 @@ function setQuestPickerOpen(open: boolean) {
   if (open && ammoOpen) setAmmoOpen(false);
   questsOpen = open;
   if (open && !panelsVisible) {
-    panelsVisible = true;
-    win.webContents.send("overlay:toggle-panels", true);
+    setPanelsVisible(true);
   }
   setClickThrough(win, !open);
   if (open) win.focus();
@@ -144,8 +159,7 @@ function setAmmoOpen(open: boolean) {
   if (open && questsOpen) setQuestPickerOpen(false);
   ammoOpen = open;
   if (open && !panelsVisible) {
-    panelsVisible = true;
-    win.webContents.send("overlay:toggle-panels", true);
+    setPanelsVisible(true);
   }
   setClickThrough(win, !open);
   if (open) win.focus();
@@ -168,8 +182,7 @@ function setBetweenVisible(visible: boolean) {
   if (!win) return;
   betweenVisible = visible;
   if (visible && !panelsVisible) {
-    panelsVisible = true;
-    win.webContents.send("overlay:toggle-panels", true);
+    setPanelsVisible(true);
   }
   win.webContents.send("between:visible", visible);
 }
@@ -199,8 +212,7 @@ function setMinimapMode(mode: MinimapMode) {
   if (!win) return;
   minimapMode = mode;
   if (minimapMode !== "off" && !panelsVisible) {
-    panelsVisible = true;
-    win.webContents.send("overlay:toggle-panels", true);
+    setPanelsVisible(true);
   }
   win.webContents.send("minimap:mode", minimapMode);
 }

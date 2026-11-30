@@ -1,6 +1,15 @@
 // Version history shown by the "What's new" button in Settings. Newest first.
 // Plain browser script (no imports), loaded before settings.js. Add an entry with every release.
 const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
+  { version: "0.2.7", date: "2026-11-30", changes: [
+    "Faster price check: it no longer stalls for a few seconds once an hour while prices refresh. Old prices show at once and new ones load in the background.",
+    "Prices now come as a small hourly download instead of the full 5 MB item list.",
+    "If the internet or a data server hangs, the overlay gives up after a short wait and uses its saved copy instead of freezing.",
+    "Smoother full map: dragging just slides the map, and zooming with the wheel draws once per frame.",
+    "Hiding the panels (F7) now hides the overlay window completely, so it isn't sitting over the game at all.",
+    "Quicker first start: old game logs are read without the very large backend log.",
+    "A warning in the status panel if a Tarkov patch changes the game's logs and raids stop being detected.",
+  ] },
   { version: "0.2.6", date: "2026-11-30", changes: [
     "Send feedback straight to the developer: Settings → Send feedback, or the tray menu. Pick Bug, Idea or Wrong data, and add your Discord name, a screenshot (paste or choose a file) and diagnostics if you like.",
   ] },

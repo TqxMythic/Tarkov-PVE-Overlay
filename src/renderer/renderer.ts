@@ -219,7 +219,11 @@ function renderRaid() {
     } as const
   )[raid.phase];
 
-  if (raid.phase === "in-raid" && raid.startedAt) {
+  if (raid.logWarning) status.textContent = "⚠ Logs changed?";
+  if (raid.logWarning && raid.phase !== "in-raid") {
+    line.hidden = false;
+    line.innerHTML = `<div class="row warn">${esc(raid.logWarning)}</div>`;
+  } else if (raid.phase === "in-raid" && raid.startedAt) {
     line.hidden = false;
     line.innerHTML = `<div class="row"><span class="k">Time in raid</span><span class="num big">${mmss(Math.max(0, (Date.now() - raid.startedAt) / 1000))}</span></div>`;
   } else if (raid.phase === "ended" && raid.mapName) {
@@ -262,7 +266,8 @@ let fix: PlayerFix | null = null;
 let mapMode: MinimapMode = "off";
 let fullZoom = 1;
 let fullCenter: [number, number] | null = null;
-let fullView: { tx: number; ty: number; k: number; W: number; H: number; minX: number; minY: number } | null = null;
+/** The full map as last drawn. k0 = pixels per map unit at 1×; lw/lh = map layer size at 1×. */
+let fullView: { tx: number; ty: number; k0: number; zoom: number; W: number; H: number; minX: number; minY: number; lw: number; lh: number } | null = null;
 let assets: MapAssets | null = null;
 let assetsKey: string | null = null;
 let assetsLoading: string | null = null;
@@ -272,29 +277,7 @@ const svgFor = new Map<HTMLElement, { key: string; layer: HTMLDivElement }>();
 
 type Cfg = MapAssets["config"];
 
-/** Game (x, z) → map units. Mirrors tarkov.dev's Leaflet CRS: rotate, then [a, b, c, d] transform. */
-function project(cfg: Cfg, x: number, z: number): [number, number] {
-  const r = (cfg.coordinateRotation * Math.PI) / 180;
-  const rx = x * Math.cos(r) - z * Math.sin(r);
-  const ry = x * Math.sin(r) + z * Math.cos(r);
-  const [a, b, c, d] = cfg.transform;
-  return [a * rx + b, -c * ry + d];
-}
-
-/** The rectangle (in map units) the SVG is stretched over, like Leaflet's svgOverlay. */
-function mapBox(cfg: Cfg) {
-  const [[x1, z1], [x2, z2]] = cfg.bounds;
-  const nw = project(cfg, Math.min(x1, x2), Math.max(z1, z2));
-  const se = project(cfg, Math.max(x1, x2), Math.min(z1, z2));
-  return { minX: Math.min(nw[0], se[0]), minY: Math.min(nw[1], se[1]), w: Math.abs(se[0] - nw[0]), h: Math.abs(se[1] - nw[1]) };
-}
-
-/** Arrow rotation in CSS degrees, same correction tarkov.dev applies for 90°/270° maps. */
-function arrowDeg(cfg: Cfg, yaw: number): number {
-  let add = cfg.coordinateRotation;
-  if (add === 90 || add === 270) add += 180;
-  return yaw + add;
-}
+// project(), mapBox(), arrowDeg(), panOffset() and zoomAround() live in mapMath.ts.
 
 /** Parses tarkov.dev's SVG, strips anything active, and shows only the ground layer. */
 function buildSvg(markup: string, baseLayer: string): SVGSVGElement | null {
@@ -483,7 +466,8 @@ function placeLocks(layer: HTMLElement, cfg: Cfg, box: ReturnType<typeof mapBox>
   }
 }
 
-const KEY_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6.5" cy="10" r="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M10.5 10h8M15.5 10v3.5M18 10v2.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+const KEY_SHAPE = `<circle cx="6.5" cy="10" r="4" fill="none"/><path d="M10.5 10h8M15.5 10v3.5M18 10v2.5" fill="none" stroke-linecap="round"/>`;
+const KEY_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true"><g stroke="#000" stroke-width="4.4" stroke-opacity=".85">${KEY_SHAPE}</g><g stroke="currentColor" stroke-width="2.4">${KEY_SHAPE}</g></svg>`;
 
 /** "Reshala 75% · Knight 25%": each boss once, at its best chance. */
 function bossSummary(a: MapAssets): string {
@@ -620,10 +604,9 @@ function renderMap() {
   view.style.height = `${H}px`;
   const layer = mapLayer(view, assets, box.w * k, box.h * k);
   const c = fullCenter ?? (hasFix && fullZoom > 1 ? project(cfg, fix!.x, fix!.z) : [box.minX + box.w / 2, box.minY + box.h / 2]);
-  const tx = Math.min(0, Math.max(W - box.w * k, W / 2 - (c[0] - box.minX) * k));
-  const ty = Math.min(0, Math.max(H - box.h * k, H / 2 - (c[1] - box.minY) * k));
+  const [tx, ty] = panOffset(W, H, box.w * k, box.h * k, (c[0] - box.minX) * k, (c[1] - box.minY) * k);
   layer.style.transform = `translate(${tx}px, ${ty}px)`;
-  fullView = { tx, ty, k, W, H, minX: box.minX, minY: box.minY };
+  fullView = { tx, ty, k0: W / box.w, zoom: fullZoom, W, H, minX: box.minX, minY: box.minY, lw: box.w * k, lh: box.h * k };
   for (const e of assets.extracts) {
     if (e.faction === "scav") continue;
     const [ex, ey] = project(cfg, e.x, e.z);
@@ -671,11 +654,26 @@ window.overlay.onMapZoom(() => {
   renderMap();
 });
 
+// Drawing the full map rebuilds every marker, so wheel zooms are drawn at most once per frame and a
+// drag only slides the map layer that's already there.
+let renderQueued = false;
+function renderMapSoon() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    renderMap();
+  });
+}
+
 {
   const view = $("full-view");
   let drag: { x: number; y: number; c: [number, number] } | null = null;
-  const centerNow = (): [number, number] | null =>
-    fullView ? [fullView.minX + (fullView.W / 2 - fullView.tx) / fullView.k, fullView.minY + (fullView.H / 2 - fullView.ty) / fullView.k] : null;
+  const centerNow = (): [number, number] | null => {
+    if (!fullView) return null;
+    const k = fullView.k0 * fullView.zoom;
+    return [fullView.minX + (fullView.W / 2 - fullView.tx) / k, fullView.minY + (fullView.H / 2 - fullView.ty) / k];
+  };
   view.addEventListener("mouseenter", () => window.overlay.mapHover(true));
   view.addEventListener("mouseleave", () => {
     drag = null;
@@ -687,14 +685,16 @@ window.overlay.onMapZoom(() => {
     const r = view.getBoundingClientRect();
     const mx = e.clientX - r.left;
     const my = e.clientY - r.top;
-    // The map point under the cursor stays under the cursor.
-    const px = fullView.minX + (mx - fullView.tx) / fullView.k;
-    const py = fullView.minY + (my - fullView.ty) / fullView.k;
-    const z = Math.min(6, Math.max(1, fullZoom * (e.deltaY < 0 ? 1.25 : 0.8)));
-    const k2 = (fullView.k / fullZoom) * z;
-    fullZoom = z;
-    fullCenter = [px + (fullView.W / 2 - mx) / k2, py + (fullView.H / 2 - my) / k2];
-    renderMap();
+    const next = zoomAround(fullView, mx, my, e.deltaY < 0);
+    fullZoom = next.zoom;
+    fullCenter = next.center;
+    // Keep the geometry current so several wheel steps within one frame add up correctly.
+    const k = fullView.k0 * fullZoom;
+    const lw = (fullView.lw / fullView.zoom) * fullZoom;
+    const lh = (fullView.lh / fullView.zoom) * fullZoom;
+    [fullView.tx, fullView.ty] = panOffset(fullView.W, fullView.H, lw, lh, (next.center[0] - fullView.minX) * k, (next.center[1] - fullView.minY) * k);
+    Object.assign(fullView, { zoom: fullZoom, lw, lh });
+    renderMapSoon();
   }, { passive: false });
   view.addEventListener("mousedown", (e) => {
     const c = centerNow();
@@ -703,8 +703,12 @@ window.overlay.onMapZoom(() => {
   window.addEventListener("mouseup", () => (drag = null));
   view.addEventListener("mousemove", (e) => {
     if (!drag || !fullView || !(e.buttons & 1)) return;
-    fullCenter = [drag.c[0] - (e.clientX - drag.x) / fullView.k, drag.c[1] - (e.clientY - drag.y) / fullView.k];
-    renderMap();
+    const k = fullView.k0 * fullView.zoom;
+    fullCenter = [drag.c[0] - (e.clientX - drag.x) / k, drag.c[1] - (e.clientY - drag.y) / k];
+    const layer = svgFor.get(view)?.layer;
+    if (!layer || renderQueued) return renderMapSoon();
+    [fullView.tx, fullView.ty] = panOffset(fullView.W, fullView.H, fullView.lw, fullView.lh, (fullCenter[0] - fullView.minX) * k, (fullCenter[1] - fullView.minY) * k);
+    layer.style.transform = `translate(${fullView.tx}px, ${fullView.ty}px)`;
   });
   view.addEventListener("dblclick", () => {
     fullZoom = 1;

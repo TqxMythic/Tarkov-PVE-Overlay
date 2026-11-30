@@ -49,6 +49,8 @@ interface RawBarter {
   rewardItems: ({ count: number; item: BarterItem | null } | null)[];
 }
 
+/** Recent searches (each typed prefix is one); the oldest go once there are more than this. */
+const CACHE_MAX = 100;
 const cache = new Map<string, PriceSearchResult>();
 
 /** Price search, plus the keep-or-sell flag for each item when `ctx` is given. */
@@ -78,7 +80,9 @@ async function searchPricesRaw(query: string, gameMode: GameMode, demo = false):
       for (const i of items) if (i.ammo) i.ammo.sameCaliber = sameCaliber(ammo.value ?? [], i.ammo.caliber, i.id);
     }
     const result: PriceSearchResult = { query: q, items, fetchedAt: Date.now() };
+    cache.delete(key);
     cache.set(key, result);
+    if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
     return result;
   } catch (err) {
     return { query: q, items: hit?.items ?? [], fetchedAt: hit?.fetchedAt ?? Date.now(), error: String(err instanceof Error ? err.message : err) };

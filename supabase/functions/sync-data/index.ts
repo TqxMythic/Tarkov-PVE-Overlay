@@ -226,6 +226,23 @@ function buildBarters(barters, traders) {
     offered: { id: String(b.offeredItem.item), count: b.offeredItem.count ?? 1 }
   }));
 }
+function buildPrices(items) {
+  const vendors = [];
+  const at = /* @__PURE__ */ new Map();
+  const vi = (v) => {
+    const key = `${v.normalizedName}|${v.name}`;
+    let i = at.get(key);
+    if (i == null) {
+      i = vendors.push({ name: v.name, normalizedName: v.normalizedName }) - 1;
+      at.set(key, i);
+    }
+    return i;
+  };
+  const flat = (list2) => list2.flatMap((p) => [p.priceRUB ?? 0, vi(p.vendor)]);
+  const out = {};
+  for (const it of Object.values(items)) out[it.id] = [it.avg24hPrice, it.lastLowPrice, it.updated, flat(it.sellFor), flat(it.buyFor)];
+  return { vendors, items: out };
+}
 
 // src/main/fixes.ts
 var isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -307,6 +324,7 @@ Deno.serve(async (req) => {
     const mapsFile = await get(mode, "maps");
     const M = fix("maps", buildMaps(mapsFile.maps, await get(mode, "maps_en"), mapsFile.lootContainers));
     const I = fix("items", buildItems((await get(mode, "items")).items, await get(mode, "items_en"), T));
+    out.push(["prices", buildPrices(I), 0]);
     const tasks = fix("tasks", buildTasks((await get(mode, "tasks")).tasks, await get(mode, "tasks_en"), I, T, M.maps));
     fix("hideout", buildHideout(await get(mode, "hideout"), await get(mode, "hideout_en"), I, T));
     const crafts = await get(mode, "crafts");

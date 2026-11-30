@@ -154,4 +154,22 @@ assert.equal(J.buildAmmo(I).length, 1);
 const rows = toAmmoRows(J.buildAmmo(I));
 assert.deepEqual(rows[0], { id: "ammo", name: "M855A1", fullName: "5.56x45mm M855A1", caliber: "5.56x45", damage: 49, pellets: 1, pen: 44, armorDamage: 47, frag: 44, speed: 945, tracer: false, price: 1000 });
 
+// The hourly price table: round-trips the prices, keeps everything else from the item index.
+{
+  const P = J.buildPrices(I);
+  assert.ok(P.vendors.length <= 3, "vendors listed once");
+  const back = J.applyPrices(I, P);
+  for (const id of Object.keys(I)) {
+    assert.deepEqual(back[id].sellFor, I[id].sellFor, `${id} sellFor`);
+    assert.deepEqual(back[id].buyFor, I[id].buyFor, `${id} buyFor`);
+    assert.equal(back[id].avg24hPrice, I[id].avg24hPrice);
+    assert.equal(back[id].name, I[id].name);
+  }
+  const newer = J.applyPrices(I, { vendors: P.vendors, items: { gpu: [500000, 480000, "2026-12-01", [], []] } });
+  assert.equal(newer.gpu.avg24hPrice, 500000);
+  assert.deepEqual(newer.gpu.sellFor, []);
+  assert.strictEqual(newer.wires, I.wires, "items without a price row are kept as they were");
+  assert.ok(JSON.stringify(P).length < JSON.stringify(I).length / 2, "much smaller than the item index");
+}
+
 console.log("jsonData: tarkov.dev JSON files build every panel's data");
