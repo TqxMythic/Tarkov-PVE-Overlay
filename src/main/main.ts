@@ -3,7 +3,7 @@
 // ToS line (see README): this app never reads or writes game memory, never injects into the game,
 // never reads the screen. It is an ordinary window that sits on top of the game, like Discord's
 // or Overwolf's overlays, and its data comes from public web APIs.
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from "electron";
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, screen, shell, Tray } from "electron";
 import { join } from "node:path";
 import { DEFAULT_SETTINGS, firstRun, loadSettings, normalize, settingsPath, writeSettings } from "./settings";
 import { buildAmmoChart, searchPrices } from "./tarkovApi";
@@ -15,6 +15,9 @@ import { buildBetween } from "./between";
 import { buildQuests } from "./quests";
 import { getGame, getHideout, getTasks } from "./tarkovData";
 import { newSquadCode, Squad } from "./squad";
+import { ProgressBackup } from "./progressBackup";
+import { SUPABASE_KEY, SUPABASE_URL } from "./dbConfig";
+import { machineId } from "./access";
 import { checkNow, openDownload, restartToUpdate, startUpdates, updateState } from "./updater";
 import { TapOrHold, acceleratorToVk, keyStateReader } from "./holdKey";
 import { checkIn, isUnlocked, loadCodeHashes, tryUnlock } from "./access";
@@ -43,6 +46,7 @@ let betweenTimer: NodeJS.Timeout | null = null;
 let questsOpen = false;
 let ammoOpen = false;
 let squad: Squad | null = null;
+let backup: ProgressBackup | null = null;
 /** Quests started before this (old logs read at startup) are never auto-tracked. */
 const startedAt = Date.now();
 
@@ -176,6 +180,7 @@ let questsTimer: NodeJS.Timeout | null = null;
 function questsChanged() {
   betweenChanged();
   squad?.changed();
+  backup?.changed();
   if (questsTimer) return;
   questsTimer = setTimeout(() => {
     questsTimer = null;
@@ -361,6 +366,7 @@ async function startScavCooldown(raidStart: number) {
   const base = settings.alerts.scavCooldownMin > 0 ? settings.alerts.scavCooldownMin * 60 : ((await getGame(mode)).value?.scavCooldownSeconds ?? 1500);
   const at = raidStart + base * 1000;
   if (progress.setScavReadyAt(mode, at)) {
+    backup?.changed();
     win?.webContents.send("scav:ready", at);
     betweenChanged();
   }
@@ -441,6 +447,7 @@ function applySettings(next: Settings): SaveResult {
   if (prev.screenshots.folder !== next.screenshots.folder) startScreenshotWatcher();
   if (prev.display !== next.display && win) win.setBounds(overlayBounds());
   if (prev.startWithWindows !== next.startWithWindows) applyLoginItem();
+  if (prev.backup.code !== next.backup.code || prev.backup.enabled !== next.backup.enabled) backup?.start();
   if (prev.squad.code !== next.squad.code || prev.squad.name !== next.squad.name) {
     if (prev.squad.code && !next.squad.code) void squad?.leave();
     if (next.squad.code) squad?.start();
@@ -543,6 +550,7 @@ ipcMain.on("settings-ui:test-sound", (e) => {
   if (fromSettingsWin(e)) win?.webContents.send("overlay:notify", { kind: "test-sound", text: "" });
 });
 ipcMain.handle("settings-ui:squad-new", (e) => (fromSettingsWin(e) ? newSquadCode() : ""));
+ipcMain.handle("settings-ui:backup-status", (e) => (fromSettingsWin(e) && backup ? backup.sync() : { ok: false, message: "Not allowed." }));
 ipcMain.handle("settings-ui:squad-status", (e) => (fromSettingsWin(e) && squad ? squad.sync() : null));
 
 // ---- Send feedback (form lives in the Settings window) -----------------------------------------
@@ -624,6 +632,7 @@ ipcMain.handle("settings-ui:hideout-set", (e, id: unknown, level: unknown) => {
   if (progress.setHideoutLevel(currentGameMode(), id, n)) {
     betweenChanged();
     squad?.changed();
+    backup?.changed();
   }
 });
 
@@ -744,6 +753,25 @@ function startApp() {
     onChange: betweenChanged,
   });
   if (settings.squad.code && !DEMO) squad.start();
+  // Your progress backup: a private code made once, then backed up by itself every few minutes.
+  if (!settings.backup.code) {
+    settings = { ...settings, backup: { ...settings.backup, code: newSquadCode() } };
+    writeSettings(settings);
+  }
+  backup = new ProgressBackup({
+    code: () => settings.backup.code,
+    enabled: () => settings.backup.enabled && !DEMO,
+    progress: () => progress,
+    machine: machineId,
+    url: SUPABASE_URL,
+    key: SUPABASE_KEY,
+    fetch: (url, init) => net.fetch(url, init),
+    onMerged: () => {
+      questsChanged();
+      win?.webContents.send("scav:ready", progress.mode(currentGameMode()).scavReadyAt);
+    },
+  });
+  backup.start();
   win = createWindow();
   createTray();
   registerHotkeys();
@@ -775,6 +803,7 @@ app.on("will-quit", () => {
   logWatcher?.stop();
   shotWatcher?.stop();
   squad?.stop();
+  backup?.stop();
   progress?.flush();
 });
 app.on("window-all-closed", () => {

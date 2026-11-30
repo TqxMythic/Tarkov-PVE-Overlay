@@ -1,14 +1,10 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.3.0:** squads, alerts and safer data.
-- **Squads:** friends who enter the same squad code (Settings → Squad) see what each other still needs. The price check says Keep when a squadmate needs it.
-- **Sound alerts** when a raid is found and when it starts, plus a **scav timer** that chimes when your scav is ready.
-- **Failed quest reminder** on screen, and failed quests listed between raids so you restart them.
-- **Trader restock times** and recent **Goons sightings** in the between-raid panels.
-- **Flea fee** in the price check; Best place to sell now counts it.
-- **Route trail** on the map through this raid's position screenshots.
-- Every new extra can be turned on or off in Settings, and squads update by themselves in the background.
-- "Wrong data" feedback asks what it's about, and the overlay keeps a daily backup of its game data.
+**New in 0.3.1:** your progress follows you.
+- Quests, ticked steps, hideout levels and flea sales are backed up to the overlay's own server by themselves.
+- On a new PC, enter your backup code in Settings → Backup once and everything comes back. The backup can be turned off.
+
+Also new in 0.3.0: squads, raid found / starting chimes, scav timer, failed quest reminders, trader restocks and Goons sightings, the flea fee in the price check, and a route trail on the map. Every extra can be turned off in Settings.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.

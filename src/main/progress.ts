@@ -42,6 +42,14 @@ interface ProgressFile {
   /** Older log folders already read. */
   backfilled: string[];
   modes: Record<GameMode, ModeProgress>;
+  /** When your progress last changed on this PC (ms), for the cloud backup. */
+  changedAt?: number;
+}
+
+/** What goes into the cloud backup. */
+export interface ProgressBackup {
+  changedAt: number;
+  modes: Record<GameMode, ModeProgress>;
 }
 
 const KEEP_SALES = 500;
@@ -60,6 +68,7 @@ export class Progress {
           version: 1,
           backfilled: Array.isArray(raw.backfilled) ? raw.backfilled : [],
           modes: { pve: clean(raw.modes?.pve), regular: clean(raw.modes?.regular) },
+          changedAt: typeof raw.changedAt === "number" ? raw.changedAt : 0,
         };
       } catch (err) {
         console.warn("Could not read progress.json, starting fresh:", err);
@@ -73,7 +82,7 @@ export class Progress {
 
   markBackfilled(folders: string[]) {
     this.data.backfilled = [...new Set([...this.data.backfilled, ...folders])];
-    this.saveSoon();
+    this.write();
   }
 
   /**
@@ -117,7 +126,9 @@ export class Progress {
         changed = true;
       }
     }
-    if (changed) this.saveSoon();
+    // Log events are merged with the backup by themselves, so they don't count as "your" change
+    // (a new PC reading old logs mustn't win over the backup's tracked quests).
+    if (changed) this.write();
     return changed;
   }
 
@@ -168,7 +179,55 @@ export class Progress {
     return this.data.modes[mode];
   }
 
+  /** Everything the cloud backup keeps. */
+  snapshot(): ProgressBackup {
+    return { changedAt: this.data.changedAt ?? 0, modes: this.data.modes };
+  }
+
+  /**
+   * Merges a backup from the cloud (this or another PC). What the game logged (quest statuses, flea
+   * sales) is merged; your own picks (tracked, starred, ticked steps, hideout levels, scav timer)
+   * follow whichever copy changed last. Returns true if anything here changed.
+   */
+  mergeBackup(raw: unknown): boolean {
+    const r = raw && typeof raw === "object" ? (raw as Record<string, any>) : null;
+    if (!r || !r.modes || typeof r.modes !== "object") return false;
+    const before = JSON.stringify(this.data.modes);
+    const remoteNewer = typeof r.changedAt === "number" && r.changedAt > (this.data.changedAt ?? 0);
+    for (const mode of ["pve", "regular"] as const) {
+      const m = this.data.modes[mode];
+      const o = clean(r.modes[mode]);
+      for (const [id, q] of Object.entries(o.quests)) {
+        if (!q || typeof q !== "object" || !["started", "failed", "finished"].includes(q.status) || typeof q.at !== "number") continue;
+        if (!m.quests[id] || m.quests[id].at < q.at) m.quests[id] = { status: q.status, at: q.at };
+      }
+      const byEvent = <T extends { eventId: string; at: number }>(a: T[], b: T[]) =>
+        [...new Map([...a, ...b].filter((x) => x && typeof x.eventId === "string").map((x) => [x.eventId, x] as const)).values()].sort((x, y) => x.at - y.at).slice(-KEEP_SALES);
+      m.sales = byEvent(m.sales, o.sales);
+      m.expired = byEvent(m.expired, o.expired);
+      if (remoteNewer) {
+        m.tracked = o.tracked;
+        m.favorites = o.favorites;
+        m.done = o.done;
+        m.hideout = o.hideout;
+        m.scavReadyAt = o.scavReadyAt;
+      }
+      // A quest the logs say is done is never tracked.
+      m.tracked = m.tracked.filter((id) => !m.quests[id] || m.quests[id].status === "started");
+    }
+    if (remoteNewer) this.data.changedAt = r.changedAt;
+    const changed = JSON.stringify(this.data.modes) !== before;
+    if (changed) this.write();
+    return changed;
+  }
+
+  /** Saves soon, and notes that your progress changed (for the cloud backup). */
   private saveSoon() {
+    this.data.changedAt = Date.now();
+    this.write();
+  }
+
+  private write() {
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;

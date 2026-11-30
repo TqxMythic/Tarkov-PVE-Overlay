@@ -113,6 +113,12 @@ export interface Settings {
     /** "ABCD-EFGH-JKLM", or null when you're not in a squad. */
     code: string | null;
   };
+  /** Your quest progress backed up to the overlay's server, so it follows you to a new PC. */
+  backup: {
+    enabled: boolean;
+    /** Your private backup code ("ABCD-EFGH-JKLM"); made on first start. Enter it on a new PC to bring your progress. */
+    code: string | null;
+  };
   screenshots: {
     /** Leave null for Documents\Escape From Tarkov\Screenshots. */
     folder: string | null;
@@ -527,6 +533,8 @@ export interface SettingsBridge {
   newSquadCode(): Promise<string>;
   /** Syncs with the squad now; returns who's in it or what went wrong. */
   squadStatus(): Promise<SquadView | null>;
+  /** Backs up now; returns when the last backup happened or what went wrong. */
+  backupStatus(): Promise<{ ok: boolean; message: string }>;
   /** Opens a credits / help link in the browser (only known sites). */
   openLink(url: string): void;
 }

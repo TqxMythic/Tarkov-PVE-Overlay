@@ -1,6 +1,9 @@
 // Version history shown by the "What's new" button in Settings. Newest first.
 // Plain browser script (no imports), loaded before settings.js. Add an entry with every release.
 const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
+  { version: "0.3.1", date: "2026-11-30", changes: [
+    "Your quests, ticked steps, hideout levels and flea sales are backed up to the overlay's own server by themselves. On a new PC, type your backup code (Settings → Backup) once and everything comes back. You can turn the backup off.",
+  ] },
   { version: "0.3.0", date: "2026-11-30", changes: [
     "Squads: friends who enter the same squad code (Settings → Squad) see what each other still needs for tracked quests and hideout upgrades. The price check says Keep when a squadmate needs an item, and the between-raid panels list their needs.",
     "Sound alerts when a raid is found and when it starts, so you can tab out while you queue (Settings → Alerts). Every new extra can be turned on or off in Settings.",

@@ -59,6 +59,7 @@
     { id: "mineMarkers", get: (s) => s.minimap.mineMarkers, patch: (v) => ({ minimap: { mineMarkers: v } }) },
     { id: "sniperMarkers", get: (s) => s.minimap.sniperMarkers, patch: (v) => ({ minimap: { sniperMarkers: v } }) },
     { id: "keyMarkers", get: (s) => s.minimap.keyMarkers, patch: (v) => ({ minimap: { keyMarkers: v } }) },
+    { id: "backupOn", get: (s) => s.backup.enabled, patch: (v) => ({ backup: { enabled: v } }) },
     { id: "trail", get: (s) => s.minimap.trail, patch: (v) => ({ minimap: { trail: v } }) },
     { id: "alertMatch", get: (s) => s.alerts.matchFound, patch: (v) => ({ alerts: { matchFound: v } }) },
     { id: "alertStart", get: (s) => s.alerts.raidStarting, patch: (v) => ({ alerts: { raidStarting: v } }) },
@@ -205,6 +206,7 @@
     { id: "shotFolder", get: (s) => s.screenshots.folder, patch: (v) => ({ screenshots: { folder: v } }) },
     { id: "squadName", get: (s) => s.squad.name || null, patch: (v) => ({ squad: { name: v ?? "" } }) },
     { id: "squadCode", get: (s) => s.squad.code, patch: (v) => ({ squad: { code: v } }) },
+    { id: "backupCode", get: (s) => s.backup.code, patch: (v) => ({ backup: { code: v } }) },
   ];
   for (const t of texts) {
     const input = $<HTMLInputElement>(t.id);
@@ -388,6 +390,18 @@
     await save({ squad: { code: null } });
     void squadRefresh();
   });
+  async function backupRefresh() {
+    $("backupStatus").textContent = "Backing up…";
+    const r = await api.backupStatus().catch(() => ({ ok: false, message: "Couldn't back up right now." }));
+    $("backupStatus").textContent = r.message;
+  }
+  $("backupNow").addEventListener("click", () => void backupRefresh());
+  $("backupCopy").addEventListener("click", async () => {
+    if (!current.backup.code) return;
+    await navigator.clipboard.writeText(current.backup.code).catch(() => undefined);
+    setStatus("Backup code copied", "ok");
+  });
+  $("backupCode").addEventListener("change", () => window.setTimeout(() => void backupRefresh().then(() => loadHideout()), 300));
   $("squadCode").addEventListener("change", () => window.setTimeout(() => void squadRefresh(), 300));
 
 
