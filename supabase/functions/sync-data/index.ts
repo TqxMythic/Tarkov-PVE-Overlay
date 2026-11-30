@@ -453,9 +453,9 @@ Deno.serve(async (req) => {
   const at = Date.parse(last?.[0]?.updated_at ?? "");
   const patchRow = await db("game_patches?select=title,url,posted_at,found_at&order=posted_at.desc&limit=1").then((r) => r.ok ? r.json() : []).then((r) => r[0]).catch(() => void 0);
   const patchFound = Date.parse(patchRow?.found_at ?? "");
-  const newPatch = Number.isFinite(patchFound) && (!Number.isFinite(at) || patchFound > at) && Date.now() - patchFound < 6 * 36e5;
-  if (Number.isFinite(at) && Date.now() - at < MIN_GAP_MS && !newPatch) return json({ mode, skipped: "updated recently", updated_at: last[0].updated_at });
   const patchAt = Date.parse(patchRow?.posted_at ?? "");
+  const newPatch = Number.isFinite(patchFound) && (!Number.isFinite(at) || patchFound > at) && Date.now() - patchFound < 6 * 36e5 && Date.now() - patchAt < 3 * 864e5;
+  if (Number.isFinite(at) && Date.now() - at < MIN_GAP_MS && !newPatch) return json({ mode, skipped: "updated recently", updated_at: last[0].updated_at });
   const patch = patchRow && Number.isFinite(patchAt) ? { title: patchRow.title, url: patchRow.url, at: patchAt } : null;
   const afterPatch = !!patch && Date.now() - patch.at < 3 * 864e5;
   try {
