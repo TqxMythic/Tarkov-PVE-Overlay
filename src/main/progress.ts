@@ -34,6 +34,8 @@ interface ModeProgress {
   done: string[];
   /** Station id → the level you said it's built to (Settings → Hideout). Unset = not entered. */
   hideout: Record<string, number>;
+  /** When your scav is ready again (ms since epoch), from your last scav raid. */
+  scavReadyAt: number | null;
 }
 interface ProgressFile {
   version: 1;
@@ -43,7 +45,7 @@ interface ProgressFile {
 }
 
 const KEEP_SALES = 500;
-const empty = (): ModeProgress => ({ quests: {}, sales: [], expired: [], tracked: [], favorites: [], done: [], hideout: {} });
+const empty = (): ModeProgress => ({ quests: {}, sales: [], expired: [], tracked: [], favorites: [], done: [], hideout: {}, scavReadyAt: null });
 
 export class Progress {
   private data: ProgressFile;
@@ -154,6 +156,14 @@ export class Progress {
     return true;
   }
 
+  setScavReadyAt(mode: GameMode, at: number | null): boolean {
+    const m = this.data.modes[mode];
+    if (m.scavReadyAt === at) return false;
+    m.scavReadyAt = at;
+    this.saveSoon();
+    return true;
+  }
+
   mode(mode: GameMode): ModeProgress {
     return this.data.modes[mode];
   }
@@ -193,5 +203,6 @@ function clean(raw: any): ModeProgress {
   if (m.hideout && typeof m.hideout === "object")
     for (const [k, v] of Object.entries(m.hideout)) if (typeof v === "number" && v >= 0 && v <= 10) h[k] = Math.round(v);
   m.hideout = h;
+  m.scavReadyAt = typeof m.scavReadyAt === "number" && Number.isFinite(m.scavReadyAt) ? m.scavReadyAt : null;
   return m;
 }

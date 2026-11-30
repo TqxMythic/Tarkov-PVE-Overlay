@@ -32,7 +32,7 @@ const MISSED_RAIDS_WARN = 2;
 /** Application-log lines with no "Session mode" line before the overlay warns. */
 const NO_MODE_WARN_LINES = 3000;
 /** The fields of RaidState that line() can change, compared to tell whether a line changed anything. */
-const TRACKED: (keyof RaidState)[] = ["sessionMode", "phase", "mapId", "mapName", "mapKey", "queueSeconds", "loadSeconds", "raidId", "startedAt", "endedAt", "logWarning"];
+const TRACKED: (keyof RaidState)[] = ["sessionMode", "phase", "mapId", "mapName", "mapKey", "queueSeconds", "loadSeconds", "raidId", "startedAt", "endedAt", "raidType", "logWarning"];
 
 /** Map ids as they appear in "Location: <id>" and in UserMatchOver. */
 const MAP_NAMES: Record<string, string> = {
@@ -100,6 +100,7 @@ export function initialState(): RaidState {
     raidId: null,
     startedAt: null,
     endedAt: null,
+    raidType: null,
     logWarning: null,
     updatedAt: Date.now(),
   };
@@ -133,6 +134,8 @@ export class RaidParser {
   private sawStart = false;
   private lastEndAt = 0;
   private missedRaids = 0;
+  /** Your PMC profile id ("SelectedProfile ProfileId:…"); a raid created for another profile is a scav raid. */
+  private pmcProfile: string | null = null;
 
   /** Returns true if the line changed the state. */
   line(raw: string): boolean {
@@ -161,6 +164,8 @@ export class RaidParser {
       this.sawMode = true;
     }
     if (raw.includes("Got notification | ChatMessageReceived")) this.json = { at, lines: [] };
+    const selected = raw.includes("SelectedProfile") ? raw.match(/SelectedProfile ProfileId:\s*([0-9a-f]{24})/i) : null;
+    if (selected) this.pmcProfile = selected[1].toLowerCase();
 
     if (raw.includes("application|scene preset path:")) {
       const scene = raw.match(/scene preset path:maps\/([a-zA-Z0-9_]+)\.bundle/)?.[1] ?? "";
@@ -184,6 +189,8 @@ export class RaidParser {
         s.mapKey = logIdToMapKey(id);
       }
       s.raidId = raw.match(/shortId: ([A-Z0-9]{6})/)?.[1] ?? s.raidId;
+      const profile = raw.match(/Profileid: ([0-9a-f]{24})/i)?.[1]?.toLowerCase();
+      if (profile && this.pmcProfile) s.raidType = profile === this.pmcProfile ? "pmc" : "scav";
       if (s.phase === "idle" || s.phase === "ended" || s.phase === "loading") s.phase = "matching";
     } else if (raw.includes("application|GameStarting")) {
       s.phase = "starting";
@@ -297,6 +304,7 @@ export class RaidParser {
       raidId: null,
       startedAt: null,
       endedAt: null,
+      raidType: null,
     } satisfies Partial<RaidState>);
   }
 }

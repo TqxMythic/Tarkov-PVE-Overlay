@@ -1,7 +1,7 @@
 // Builds what the between-raid panels show from saved progress, the raid state and tarkov.dev data.
-import type { BetweenData, GameMode, RaidState } from "../shared/types";
+import type { BetweenData, GameMode, RaidState, SquadView } from "../shared/types";
 import type { Progress } from "./progress";
-import { buyCost, getCrafts, getHideout, getItemNames, getTasks, sellValue, type CraftInfo, type StationInfo } from "./tarkovData";
+import { buyCost, getCrafts, getGame, getHideout, getItemNames, getTasks, sellValue, type CraftInfo, type StationInfo } from "./tarkovData";
 
 const startOfToday = () => {
   const d = new Date();
@@ -9,7 +9,7 @@ const startOfToday = () => {
   return d.getTime();
 };
 
-export async function buildBetween(mode: GameMode, progress: Progress, raid: RaidState | null): Promise<BetweenData> {
+export async function buildBetween(mode: GameMode, progress: Progress, raid: RaidState | null, squad: SquadView | null = null): Promise<BetweenData> {
   const p = progress.mode(mode);
   const today = startOfToday();
   const errors: string[] = [];
@@ -41,6 +41,14 @@ export async function buildBetween(mode: GameMode, progress: Progress, raid: Rai
     }
   }
   const finishedToday = Object.values(p.quests).filter((q) => q.status === "finished" && q.at >= today).length;
+  // Failed in the last week and not restarted since (a restart logs "started" again).
+  const failed = Object.entries(p.quests)
+    .filter(([, q]) => q.status === "failed" && q.at >= Date.now() - 7 * 86_400_000)
+    .sort((a, b) => b[1].at - a[1].at)
+    .flatMap(([id, q]) => {
+      const t = tasks.get(id);
+      return t ? [{ name: t.name, trader: t.trader?.name ?? "", at: q.at }] : [];
+    });
 
   // ---- Flea sales today
   const salesToday = p.sales.filter((s) => s.at >= today);
@@ -59,6 +67,14 @@ export async function buildBetween(mode: GameMode, progress: Progress, raid: Rai
   const hideoutRes = await getHideout(mode);
   if (hideoutRes.error && !errors.includes(hideoutRes.error)) errors.push(hideoutRes.error);
   const hideout = hideoutPlan(hideoutRes.value ?? [], levels);
+
+  // ---- Traders and Goons (small, refreshed every 20 minutes)
+  const game = (await getGame(mode)).value;
+  const traders = (game?.traders ?? [])
+    .filter((t) => t.resetTime && !Number.isNaN(Date.parse(t.resetTime)))
+    .map((t) => ({ name: t.name, resetAt: t.resetTime! }))
+    .sort((a, b) => Date.parse(a.resetAt) - Date.parse(b.resetAt));
+  const goons = (game?.goons ?? []).slice(0, 5).map((g) => ({ mapName: g.mapName, at: g.at }));
 
   return {
     mode,
@@ -81,6 +97,11 @@ export async function buildBetween(mode: GameMode, progress: Progress, raid: Rai
             endedAt: raid.endedAt,
           }
         : null,
+    failed,
+    traders,
+    goons,
+    scavReadyAt: p.scavReadyAt && p.scavReadyAt > Date.now() ? p.scavReadyAt : null,
+    squad,
     error: errors.length ? errors[0] : null,
   };
 }

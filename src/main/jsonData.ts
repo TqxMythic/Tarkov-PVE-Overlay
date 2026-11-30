@@ -35,6 +35,8 @@ export interface IndexedItem {
   avg24hPrice: number | null;
   lastLowPrice: number | null;
   updated: string | null;
+  /** The game's own base value, used for the flea listing fee (missing in data saved before 0.3.0). */
+  basePrice?: number | null;
   types: string[];
   sellFor: { priceRUB: number | null; vendor: Vendor }[];
   buyFor: { priceRUB: number | null; vendor: Vendor }[];
@@ -103,6 +105,7 @@ export function buildItems(items: Dict | undefined, en: Lang | undefined, trader
       avg24hPrice: avg,
       lastLowPrice: low,
       updated: it.updated ?? null,
+      basePrice: num(it.basePrice),
       types: list<string>(it.types),
       sellFor,
       buyFor,
@@ -304,6 +307,7 @@ export function buildHideout(hideout: Dict | undefined, en: Lang | undefined, it
     name: names[s.id],
     normalizedName: s.normalizedName ?? "",
     levels: list(s.levels).map((l) => ({
+      id: typeof l.id === "string" ? l.id : undefined,
       level: l.level,
       constructionTime: l.constructionTime ?? 0,
       itemRequirements: list(l.itemRequirements).map((r) => ({ count: r.count ?? 1, item: itemRef(items, r.item) })),
@@ -455,4 +459,54 @@ export function applyPrices(items: ItemIndex, prices: PriceTable): ItemIndex {
     out[id] = p ? { ...it, avg24hPrice: p[0], lastLowPrice: p[1], updated: p[2], sellFor: unflat(p[3]), buyFor: unflat(p[4]) } : it;
   }
   return out;
+}
+
+/**
+ * Small, fast-changing game facts the app refreshes often: trader restock times, flea fee rates,
+ * the base scav cooldown and recent Goons sightings (tarkov.dev's player reports).
+ */
+export interface GameInfo {
+  traders: { name: string; normalizedName: string; resetTime: string | null }[];
+  flea: { offerRate: number; requirementRate: number; minLevel: number | null };
+  scavCooldownSeconds: number | null;
+  /** Newest first; map is the tarkov.dev normalizedName (e.g. "customs"). */
+  goons: { map: string; mapName: string; at: number }[];
+}
+
+/** Builds GameInfo from the traders file, the items file (fleaMarket, settings) and the maps file. */
+export function buildGame(traders: Dict | undefined, tradersEn: Lang | undefined, itemsFile: Dict | undefined, mapsFile: Dict | undefined, mapsEn?: Lang): GameInfo {
+  const fm = itemsFile?.fleaMarket ?? {};
+  const rate = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1 ? v : 0.05);
+  const maps: Dict = mapsFile?.maps ?? {};
+  const goons = list(mapsFile?.goonReports)
+    .map((g) => {
+      const m = maps[String(g?.map)];
+      const at = Number(g?.timestamp);
+      return m && Number.isFinite(at) ? { map: String(m.normalizedName ?? ""), mapName: tr(mapsEn, m.name) || String(m.normalizedName ?? ""), at } : null;
+    })
+    .filter((g): g is GameInfo["goons"][number] => !!g && !!g.map)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 20);
+  const cd = itemsFile?.settings?.scavCooldownSeconds;
+  return {
+    traders: list(traders)
+      .filter((t) => t?.id)
+      .map((t) => ({ name: tr(tradersEn, t.name), normalizedName: String(t.normalizedName ?? ""), resetTime: typeof t.resetTime === "string" ? t.resetTime : null })),
+    flea: { offerRate: rate(fm.sellOfferFeeRate), requirementRate: rate(fm.sellRequirementFeeRate), minLevel: typeof fm.minPlayerLevel === "number" ? fm.minPlayerLevel : null },
+    scavCooldownSeconds: typeof cd === "number" && cd > 0 && cd < 86400 ? cd : null,
+    goons,
+  };
+}
+
+/**
+ * Roubles the flea market charges to list `count` items at `price` each (tarkov.dev's and the wiki's
+ * formula), before the Intelligence Center and Hideout Management discounts. Null if unknown.
+ */
+export function fleaFee(basePrice: number | null | undefined, price: number | null | undefined, rates: { offerRate: number; requirementRate: number }, count = 1): number | null {
+  if (!basePrice || !price || basePrice <= 0 || price <= 0) return null;
+  let po = Math.log10(basePrice / price);
+  let pr = Math.log10(price / basePrice);
+  if (price < basePrice) po = Math.pow(po, 1.08);
+  else pr = Math.pow(pr, 1.08);
+  return Math.ceil(basePrice * rates.offerRate * Math.pow(4, po) * count + price * rates.requirementRate * Math.pow(4, pr) * count);
 }

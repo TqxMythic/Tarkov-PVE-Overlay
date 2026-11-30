@@ -273,3 +273,13 @@ svg.zones.sniper .hatch { fill: rgba(201, 71, 58, .22); }
 .lock span { position: absolute; left: 115%; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: calc(var(--u) * 11); text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .mini .loot { font-size: calc(var(--u) * 6); min-width: calc(var(--u) * 7); }
 .bz { color: #e07a6e; }
+
+/* 0.3.0: reminders, scav timer, route trail, failed quests */
+.bad { color: var(--red); }
+.notice { top: 9%; text-transform: none; letter-spacing: .02em; font-size: calc(var(--u) * 16); }
+#scavline { display: flex; justify-content: space-between; padding-bottom: calc(var(--u) * 2); }
+#scavline[hidden] { display: none !important; }
+.trail { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.trail polyline { fill: none; stroke: rgba(233, 228, 208, .55); stroke-width: 2; stroke-dasharray: 4 4; stroke-linejoin: round; }
+.failed { margin-bottom: calc(var(--u) * 8); padding-bottom: calc(var(--u) * 6); border-bottom: 1px solid rgba(208, 80, 60, .35); }
+.kr.squad .k { color: #8fb3c9; }

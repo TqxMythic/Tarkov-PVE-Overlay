@@ -55,7 +55,11 @@ function renderItem(it: PriceItem): string {
     </div>
     <div class="pb">
       <div class="row"><span class="k">PVE flea, 24h avg</span><span class="num big">${rub(it.fleaPrice)}</span></div>
-      <div class="row"><span class="k">Per slot</span><span class="num">${rub(it.perSlot)}</span></div>
+      <div class="row"><span class="k">Per slot</span><span class="num">${rub(it.perSlot)}</span></div>${
+        it.fleaFee && it.fleaPrice && currentSettings?.show.fleaFee !== false
+          ? `<div class="row"><span class="k">Flea fee · you get</span><span class="num">${rub(it.fleaFee)} · <span class="g">${rub(it.fleaPrice - it.fleaFee)}</span></span></div>`
+          : ""
+      }
       <div class="row"><span class="k">Best trader</span><span class="num">${it.bestTrader ? `${esc(it.bestTrader.name)} · ${rub(it.bestTrader.price)}` : "—"}</span></div>
       <div class="row"><span class="k">Best place to sell</span>${place}</div>
       <div class="row"><span class="tag">Quests</span>${quests}</div>
@@ -66,7 +70,7 @@ function renderItem(it: PriceItem): string {
 function keepBlock(it: PriceItem): string {
   const k = it.keep;
   if (!k) return "";
-  const label = { tracked: "Tracked quest", hideout: "Hideout", kappa: "Kappa", quest: "Quest" } as const;
+  const label = { tracked: "Tracked quest", hideout: "Hideout", squad: "Squad", kappa: "Kappa", quest: "Quest" } as const;
   const lines = k.reasons
     .slice(0, 4)
     .map((r) => `<div class="kr ${r.kind}"><span class="k">${label[r.kind]}</span><span>${esc(r.text)}</span><span class="num">×${r.count}${r.fir ? " FIR" : ""}</span></div>`)
@@ -249,6 +253,14 @@ function showBanner(s: RaidState) {
 function onRaid(next: RaidState, initial = false) {
   const prev = raid;
   raid = next;
+  if (!initial && prev) {
+    const a = currentSettings?.alerts;
+    const matched = next.queueSeconds != null && next.queueSeconds !== prev.queueSeconds;
+    if (next.phase === "starting" && prev.phase !== "starting") {
+      if (a?.raidStarting) chime("start");
+    } else if (matched && a?.matchFound) chime("match");
+    if (next.raidId !== prev.raidId || next.mapKey !== prev.mapKey) trail = null;
+  }
   // Banner when a map finishes loading (or the real map name arrives), not on startup catch-up.
   const loadedNow = next.phase === "matching" && next.mapName && (prev?.phase !== "matching" || prev?.mapName !== next.mapName);
   if (!initial && loadedNow && currentSettings?.show.banner !== false) showBanner(next);
@@ -258,11 +270,108 @@ function onRaid(next: RaidState, initial = false) {
 }
 
 window.overlay.getRaidState().then((s) => s && onRaid(s, true));
+
+// ---- Alert chimes (WebAudio; no sound files) ---------------------------------------------------
+let audio: AudioContext | null = null;
+function chime(kind: "match" | "start" | "scav" | "test") {
+  const vol = Math.max(0, Math.min(1, currentSettings?.alerts.volume ?? 0.6));
+  if (!vol) return;
+  try {
+    audio ??= new AudioContext();
+    void audio.resume();
+    const notes = { match: [660, 880], start: [880, 660, 880], scav: [523, 659, 784], test: [660, 880] }[kind];
+    notes.forEach((f, i) => {
+      const t = audio!.currentTime + i * 0.16;
+      const o = audio!.createOscillator();
+      const g = audio!.createGain();
+      o.type = "sine";
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25 * vol, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(g).connect(audio!.destination);
+      o.start(t);
+      o.stop(t + 0.4);
+    });
+  } catch (err) {
+    console.warn("Chime:", err);
+  }
+}
+
+// ---- On-screen notices (failed quest to restart, …) --------------------------------------------
+let noticeTimer: number | undefined;
+window.overlay.onNotify((n) => {
+  if (n.kind === "test-sound") return chime("test");
+  const el = $("notice");
+  el.innerHTML = `<span class="${n.kind === "quest-failed" ? "bad" : "t"}">${n.kind === "quest-failed" ? "Quest failed" : "Note"}</span> · ${esc(n.text)}`;
+  el.hidden = false;
+  window.clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => (el.hidden = true), 15_000);
+});
+
+// ---- Scav cooldown on the status strip --------------------------------------------------------
+let scavReadyAt: number | null = null;
+function renderScav() {
+  const el = $("scavline");
+  if (!scavReadyAt || currentSettings?.show.scavTimer === false) {
+    if (scavReadyAt && scavReadyAt <= Date.now()) {
+      scavReadyAt = null;
+      if (currentSettings?.alerts.scavReady) chime("scav");
+    }
+    el.hidden = true;
+    return;
+  }
+  const left = (scavReadyAt - Date.now()) / 1000;
+  if (left <= 0) {
+    scavReadyAt = null;
+    el.hidden = true;
+    if (currentSettings?.alerts.scavReady) chime("scav");
+    return;
+  }
+  el.hidden = false;
+  el.innerHTML = `<span class="k">Scav ready in</span><span class="num">${left >= 3600 ? `${Math.floor(left / 3600)}:` : ""}${mmss(left % 3600)}</span>`;
+}
+window.overlay.getScavReady().then((at) => {
+  scavReadyAt = at;
+  renderScav();
+});
+window.overlay.onScavReady((at) => {
+  scavReadyAt = at;
+  renderScav();
+});
+setInterval(renderScav, 1000);
 window.overlay.onRaidState((s) => onRaid(s, raid === null));
 setInterval(() => raid?.phase === "in-raid" && renderRaid(), 1000);
 
 // ---- Map (F6): mini map / full map from screenshot positions ----------------------------------
 let fix: PlayerFix | null = null;
+/** Where you took position screenshots this raid, oldest first (Settings → Map → route trail). */
+let trail: { key: string; pts: [number, number][] } | null = null;
+
+function addToTrail(f: PlayerFix) {
+  const key = f.mapKey ?? activeMapKey();
+  if (!key || raid?.phase !== "in-raid" || (raid.startedAt && f.at < raid.startedAt)) return;
+  if (trail?.key !== key) trail = { key, pts: [] };
+  trail.pts.push([f.x, f.z]);
+  if (trail.pts.length > 200) trail.pts.shift();
+}
+
+function placeTrail(layer: HTMLElement, cfg: Cfg, box: ReturnType<typeof mapBox>, k: number, key: string, w: number, h: number) {
+  if (currentSettings?.minimap.trail === false || trail?.key !== key || trail.pts.length < 2) return;
+  const pts = trail.pts.map(([x, z]) => {
+    const [px, py] = project(cfg, x, z);
+    return `${((px - box.minX) * k).toFixed(1)},${((py - box.minY) * k).toFixed(1)}`;
+  });
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "trail");
+  svg.setAttribute("width", String(w));
+  svg.setAttribute("height", String(h));
+  const line = document.createElementNS(NS, "polyline");
+  line.setAttribute("points", pts.join(" "));
+  svg.appendChild(line);
+  layer.appendChild(svg);
+}
 let mapMode: MinimapMode = "off";
 let fullZoom = 1;
 let fullCenter: [number, number] | null = null;
@@ -579,6 +688,7 @@ function renderMap() {
       dot.style.top = `${(ey - box.minY) * k}px`;
       layer.appendChild(dot);
     }
+    placeTrail(layer, cfg, box, k, key, box.w * k, box.h * k);
     placeZones("sniper", layer, cfg, box, k, assets.snipers, box.w * k, box.h * k);
     placeZones("mine", layer, cfg, box, k, assets.mines, box.w * k, box.h * k);
     placeLoot(layer, cfg, box, k, assets.loot);
@@ -617,6 +727,7 @@ function renderMap() {
     dot.innerHTML = `<span>${esc(e.name)}</span>`;
     layer.appendChild(dot);
   }
+  placeTrail(layer, cfg, box, k, key, box.w * k, box.h * k);
   placeZones("sniper", layer, cfg, box, k, assets.snipers, box.w * k, box.h * k);
   placeZones("mine", layer, cfg, box, k, assets.mines, box.w * k, box.h * k);
   placeLoot(layer, cfg, box, k, assets.loot);
@@ -723,6 +834,7 @@ window.overlay.getPlayerFix().then((f) => {
 });
 window.overlay.onPlayerFix((f) => {
   fix = f;
+  addToTrail(f);
   renderMap();
 });
 window.overlay.onMinimapMode((m) => {
@@ -771,10 +883,55 @@ async function refreshBetween() {
        <div class="sub">${q.keep.slice(0, 6).map((k) => `${esc(k.name)} ×${k.count}`).join(" · ")}${q.keep.length > 6 ? " …" : ""}</div>`
     : "";
   const done = q.finishedToday ? `<div class="row"><span class="k">Completed today</span><span>${q.finishedToday}</span></div>` : "";
+  const failed = d.failed.length
+    ? `<div class="failed"><div class="row"><span class="bad">Failed · restart at the trader</span><span class="sub">${d.failed.length}</span></div>${d.failed
+        .slice(0, 4)
+        .map((f) => `<div class="sub">${esc(f.name)}${f.trader ? ` · ${esc(f.trader)}` : ""}</div>`)
+        .join("")}</div>`
+    : "";
   $("bw-quests").innerHTML =
-    list || unknown || keep
+    failed + (list || unknown || keep
       ? list + more + unknown + keep + done
-      : `<div class="empty">No active quests seen yet. They appear as the game logs quest starts and hand-ins.</div>${done}`;
+      : `<div class="empty">No active quests seen yet. They appear as the game logs quest starts and hand-ins.</div>${done}`);
+
+  // Squad (Settings → Squad)
+  const sq = d.squad;
+  $("bw-squad-panel").hidden = !sq;
+  if (sq) {
+    $("bw-scount").textContent = sq.members.length ? `${sq.members.length} squadmate${sq.members.length > 1 ? "s" : ""}` : "";
+    const mates = sq.members
+      .map((m) => {
+        const items = m.needs.items.slice(0, 6).map((i) => `${esc(i.name)} ×${i.count}${i.fir ? " FIR" : ""}`).join(" · ");
+        return `<div class="hrow"><div class="row"><span class="t">${esc(m.name)}</span><span class="sub">${m.needs.quests.length} quest${m.needs.quests.length === 1 ? "" : "s"}</span></div>
+          <div class="items">${items || "Nothing needed right now"}${m.needs.items.length > 6 ? " …" : ""}</div></div>`;
+      })
+      .join("");
+    $("bw-squad").innerHTML =
+      (sq.error ? `<div class="sub bad">${esc(sq.error)}</div>` : "") +
+      (mates || `<div class="empty">No squadmates yet. Give friends your code from Settings → Squad.</div>`);
+  }
+
+  // Traders restock and Goons sightings
+  const until = (iso: string) => {
+    const sec = (Date.parse(iso) - Date.now()) / 1000;
+    return sec <= 0 ? "now" : sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} m` : `${Math.ceil(sec / 60)} m`;
+  };
+  const agoMin = (at: number) => {
+    const m = Math.max(0, Math.round((Date.now() - at) / 60000));
+    return m < 60 ? `${m} m ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+  };
+  const tr = (currentSettings?.show.traders === false ? [] : d.traders)
+    .slice(0, 8)
+    .map((t) => `<div class="row"><span>${esc(t.name)}</span><span class="num">${until(t.resetAt)}</span></div>`)
+    .join("");
+  const gn = d.goons.length && currentSettings?.show.goons !== false
+    ? `<div class="row total"><span class="k">Goons seen</span><span>${esc(d.goons[0].mapName)} <span class="sub">${agoMin(d.goons[0].at)}</span></span></div>${
+        d.goons.length > 1 ? `<div class="sub">${d.goons.slice(1, 4).map((g) => `${esc(g.mapName)} ${agoMin(g.at)}`).join(" · ")}</div>` : ""
+      }`
+    : "";
+  $("bw-traders-panel").hidden = !tr && !gn;
+  $("bw-traders-title").textContent = tr ? "Trader restocks" : "Goons";
+  $("bw-traders").innerHTML = tr + gn;
 
   $("bw-cmode").textContent = `${d.mode === "pve" ? "PVE" : "PVP"} prices · profit / hour`;
   $("bw-crafts").innerHTML = d.crafts.length
@@ -869,6 +1026,8 @@ function applySettings(s: Settings) {
   $("mini").classList.toggle("square", s.minimap.shape === "square");
   currentSettings = s;
   renderTracker();
+  renderScav();
+  void refreshBetween();
   // Sizes changed: rebuild the map at the new size.
   svgFor.clear();
   renderMap();

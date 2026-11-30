@@ -1,13 +1,14 @@
 Tarkov PVE overlay for Windows.
 
-**New in 0.2.7:** a speed and reliability update.
-- The price check no longer stalls once an hour while prices refresh, and prices are now a small download instead of 5 MB.
-- If your internet or a data server hangs, the overlay falls back to its saved copy instead of freezing.
-- Smoother full map dragging and zooming.
-- Hiding the panels (F7) hides the overlay window completely.
-- Quicker first start, and a warning if a Tarkov patch breaks raid detection.
-
-Also recent: Send feedback button, What's new list in Settings, Keep / Maybe / Sell in the price check, loot and key spots on the maps.
+**New in 0.3.0:** squads, alerts and safer data.
+- **Squads:** friends who enter the same squad code (Settings → Squad) see what each other still needs. The price check says Keep when a squadmate needs it.
+- **Sound alerts** when a raid is found and when it starts, plus a **scav timer** that chimes when your scav is ready.
+- **Failed quest reminder** on screen, and failed quests listed between raids so you restart them.
+- **Trader restock times** and recent **Goons sightings** in the between-raid panels.
+- **Flea fee** in the price check; Best place to sell now counts it.
+- **Route trail** on the map through this raid's position screenshots.
+- Every new extra can be turned on or off in Settings, and squads update by themselves in the background.
+- "Wrong data" feedback asks what it's about, and the overlay keeps a daily backup of its game data.
 
 **How to use**
 1. Download the `...-portable.exe` (or the `...-Setup-...exe` installer) below and double-click it.
@@ -16,5 +17,7 @@ Also recent: Send feedback button, What's new list in Settings, Keep / Maybe / S
 4. Run Tarkov in **Borderless windowed**. The overlay lives in the tray (bottom right); right-click it for Settings.
 
 **Keys:** F5 price check · F6 map (hold to peek) · F7 hide panels · F8 between-raid panels · F9 quest picker · F10 settings · F11 ammo chart
+
+**Credits:** maps by [tarkov.dev](https://tarkov.dev), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Game data from tarkov.dev. The overlay is free.
 
 Uses only public tarkov.dev data and files the game writes (logs, screenshot names). It never reads game memory or the screen. Not affiliated with Battlestate Games.

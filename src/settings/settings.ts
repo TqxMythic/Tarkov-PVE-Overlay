@@ -37,6 +37,8 @@
     { id: "miniSize", get: (s) => s.minimap.size, patch: (v) => ({ minimap: { size: v } }), show: (v) => `${v}` },
     { id: "radius", get: (s) => s.minimap.radiusMeters, patch: (v) => ({ minimap: { radiusMeters: v } }), show: (v) => `${v} m` },
     { id: "fullSize", get: (s) => s.minimap.fullSize, patch: (v) => ({ minimap: { fullSize: v } }), show: (v) => `${v}` },
+    { id: "alertVolume", get: (s) => s.alerts.volume, toInput: (v) => Math.round(v * 100), fromInput: (v) => v / 100, patch: (v) => ({ alerts: { volume: v } }), show: (v) => `${Math.round(v * 100)}%` },
+    { id: "scavMin", get: (s) => s.alerts.scavCooldownMin, patch: (v) => ({ alerts: { scavCooldownMin: v } }), show: (v) => (v ? `${v} min` : "Base") },
   ];
   for (const r of ranges) {
     const input = $<HTMLInputElement>(r.id);
@@ -57,6 +59,11 @@
     { id: "mineMarkers", get: (s) => s.minimap.mineMarkers, patch: (v) => ({ minimap: { mineMarkers: v } }) },
     { id: "sniperMarkers", get: (s) => s.minimap.sniperMarkers, patch: (v) => ({ minimap: { sniperMarkers: v } }) },
     { id: "keyMarkers", get: (s) => s.minimap.keyMarkers, patch: (v) => ({ minimap: { keyMarkers: v } }) },
+    { id: "trail", get: (s) => s.minimap.trail, patch: (v) => ({ minimap: { trail: v } }) },
+    { id: "alertMatch", get: (s) => s.alerts.matchFound, patch: (v) => ({ alerts: { matchFound: v } }) },
+    { id: "alertStart", get: (s) => s.alerts.raidStarting, patch: (v) => ({ alerts: { raidStarting: v } }) },
+    { id: "alertScav", get: (s) => s.alerts.scavReady, patch: (v) => ({ alerts: { scavReady: v } }) },
+    { id: "alertFailed", get: (s) => s.alerts.failedQuest, patch: (v) => ({ alerts: { failedQuest: v } }) },
     { id: "lootSafe", get: (s) => s.minimap.loot.safe, patch: (v) => ({ minimap: { loot: { safe: v } } }) },
     { id: "lootPc", get: (s) => s.minimap.loot.pc, patch: (v) => ({ minimap: { loot: { pc: v } } }) },
     { id: "lootStash", get: (s) => s.minimap.loot.stash, patch: (v) => ({ minimap: { loot: { stash: v } } }) },
@@ -64,6 +71,10 @@
     { id: "lootWeapon", get: (s) => s.minimap.loot.weapon, patch: (v) => ({ minimap: { loot: { weapon: v } } }) },
     { id: "holdToPeek", get: (s) => s.minimap.holdToPeek, patch: (v) => ({ minimap: { holdToPeek: v } }) },
     { id: "showTracker", get: (s) => s.show.tracker, patch: (v) => ({ show: { tracker: v } }) },
+    { id: "showTraders", get: (s) => s.show.traders, patch: (v) => ({ show: { traders: v } }) },
+    { id: "showGoons", get: (s) => s.show.goons, patch: (v) => ({ show: { goons: v } }) },
+    { id: "showFleaFee", get: (s) => s.show.fleaFee, patch: (v) => ({ show: { fleaFee: v } }) },
+    { id: "showScavTimer", get: (s) => s.show.scavTimer, patch: (v) => ({ show: { scavTimer: v } }) },
     { id: "onlyThisMap", get: (s) => s.tracker.onlyThisMap, patch: (v) => ({ tracker: { onlyThisMap: v } }) },
     { id: "autoTrack", get: (s) => s.tracker.autoTrack, patch: (v) => ({ tracker: { autoTrack: v } }) },
     { id: "startWithWindows", get: (s) => s.startWithWindows, patch: (v) => ({ startWithWindows: v }) },
@@ -123,8 +134,10 @@
     fbStatus.textContent = t;
     fbStatus.className = kind;
   };
+  const fbAbout = $<HTMLInputElement>("fbAbout");
   const fbSetKind = (k: typeof fbKind) => {
     fbKind = k;
+    fbAbout.hidden = $("fbAboutLabel").hidden = k !== "data";
     fbType.querySelectorAll<HTMLButtonElement>("button[data-v]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === k)));
   };
   const fbSetShot = (name: string | null) => {
@@ -172,11 +185,12 @@
       /* storage off */
     }
     const r = await api
-      .feedbackSend({ type: fbKind, message: fbMsg.value, name: fbName.value, diagnostics: $<HTMLInputElement>("fbDiag").checked })
+      .feedbackSend({ type: fbKind, message: fbMsg.value, name: fbName.value, about: fbKind === "data" ? fbAbout.value : "", diagnostics: $<HTMLInputElement>("fbDiag").checked })
       .catch(() => ({ ok: false as const, error: "Couldn't send. Try again." }));
     fbSend.disabled = false;
     if (r.ok) {
       fbMsg.value = "";
+      fbAbout.value = "";
       fbSetKind(null);
       fbSetShot(null);
       fbSetStatus("Sent. Thanks!", "ok");
@@ -189,6 +203,8 @@
   const texts: { id: string; get: (s: AppSettings) => string | null; patch: (v: string | null) => unknown }[] = [
     { id: "eftLogsPath", get: (s) => s.eftLogsPath, patch: (v) => ({ eftLogsPath: v }) },
     { id: "shotFolder", get: (s) => s.screenshots.folder, patch: (v) => ({ screenshots: { folder: v } }) },
+    { id: "squadName", get: (s) => s.squad.name || null, patch: (v) => ({ squad: { name: v ?? "" } }) },
+    { id: "squadCode", get: (s) => s.squad.code, patch: (v) => ({ squad: { code: v } }) },
   ];
   for (const t of texts) {
     const input = $<HTMLInputElement>(t.id);
@@ -339,9 +355,54 @@
     if (!packaged) $("startNote").textContent = "Works in the .exe from npm run dist, not when running from source";
   });
 
+  // ---- Alerts, squad, credits ------------------------------------------------------
+  $("testSound").addEventListener("click", () => api.testSound());
+
+  async function squadRefresh() {
+    const el = $("squadStatus");
+    if (!current?.squad.code) {
+      el.textContent = "Not in a squad";
+      return;
+    }
+    el.textContent = "Checking…";
+    const v = await api.squadStatus().catch(() => null);
+    el.textContent = !v
+      ? "Couldn't check the squad"
+      : v.error
+        ? v.error
+        : v.members.length
+          ? `With ${v.members.map((m) => m.name).join(", ")}`
+          : "Nobody else has joined yet";
+  }
+  $("squadNew").addEventListener("click", async () => {
+    if (current.squad.code && !confirm("Make a new squad code? You'll leave your current squad.")) return;
+    await save({ squad: { code: await api.newSquadCode() } });
+    void squadRefresh();
+  });
+  $("squadCopy").addEventListener("click", async () => {
+    if (!current.squad.code) return setStatus("No squad code yet. Press New code, or paste a friend's.", "err");
+    await navigator.clipboard.writeText(current.squad.code).catch(() => undefined);
+    setStatus("Squad code copied", "ok");
+  });
+  $("squadLeave").addEventListener("click", async () => {
+    await save({ squad: { code: null } });
+    void squadRefresh();
+  });
+  $("squadCode").addEventListener("change", () => window.setTimeout(() => void squadRefresh(), 300));
+
+
+  // Credit and help links open in your browser (only known sites).
+  document.addEventListener("click", (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href^='https://']");
+    if (!a) return;
+    e.preventDefault();
+    api.openLink(a.href);
+  });
+
   Promise.all([api.get(), api.displays()]).then(([s, displays]) => {
     displaySel.innerHTML = displays.map((d) => `<option value="${d.index}">${d.label}</option>`).join("");
     current = s;
     fill();
+    void squadRefresh();
   });
 }

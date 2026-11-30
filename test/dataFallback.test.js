@@ -127,6 +127,14 @@ const tarkovDev = (u) => (u.endsWith("/traders") ? json(rawTraders) : u.endsWith
     assert.equal(r.value.gpu.avg24hPrice, 5);
   }
 
+  // 8. tarkov.dev down and our database copy is old: the old database copy beats nothing.
+  {
+    const D = fresh();
+    handler = async (u) => (isDb(u) ? dbRow({ p1: { name: "Prapor (old db)", normalizedName: "prapor" } }, 3 * 24 * 3600_000) : json({}, 503));
+    const r = await D.getTraders("pve");
+    assert.equal(r.value.p1.name, "Prapor (old db)");
+  }
+
   console.log("data sources and offline fallback: all assertions passed");
 })().catch((err) => {
   console.error(err);

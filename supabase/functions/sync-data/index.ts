@@ -45,6 +45,7 @@ function buildItems(items, en, traders) {
       avg24hPrice: avg,
       lastLowPrice: low,
       updated: it.updated ?? null,
+      basePrice: num(it.basePrice),
       types: list(it.types),
       sellFor,
       buyFor,
@@ -200,6 +201,7 @@ function buildHideout(hideout, en, items, traders) {
     name: names[s.id],
     normalizedName: s.normalizedName ?? "",
     levels: list(s.levels).map((l) => ({
+      id: typeof l.id === "string" ? l.id : void 0,
       level: l.level,
       constructionTime: l.constructionTime ?? 0,
       itemRequirements: list(l.itemRequirements).map((r) => ({ count: r.count ?? 1, item: itemRef(items, r.item) })),
@@ -242,6 +244,38 @@ function buildPrices(items) {
   const out = {};
   for (const it of Object.values(items)) out[it.id] = [it.avg24hPrice, it.lastLowPrice, it.updated, flat(it.sellFor), flat(it.buyFor)];
   return { vendors, items: out };
+}
+function buildGame(traders, tradersEn, itemsFile, mapsFile, mapsEn) {
+  const fm = itemsFile?.fleaMarket ?? {};
+  const rate = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1 ? v : 0.05;
+  const maps = mapsFile?.maps ?? {};
+  const goons = list(mapsFile?.goonReports).map((g) => {
+    const m = maps[String(g?.map)];
+    const at = Number(g?.timestamp);
+    return m && Number.isFinite(at) ? { map: String(m.normalizedName ?? ""), mapName: tr(mapsEn, m.name) || String(m.normalizedName ?? ""), at } : null;
+  }).filter((g) => !!g && !!g.map).sort((a, b) => b.at - a.at).slice(0, 20);
+  const cd = itemsFile?.settings?.scavCooldownSeconds;
+  return {
+    traders: list(traders).filter((t) => t?.id).map((t) => ({ name: tr(tradersEn, t.name), normalizedName: String(t.normalizedName ?? ""), resetTime: typeof t.resetTime === "string" ? t.resetTime : null })),
+    flea: { offerRate: rate(fm.sellOfferFeeRate), requirementRate: rate(fm.sellRequirementFeeRate), minLevel: typeof fm.minPlayerLevel === "number" ? fm.minPlayerLevel : null },
+    scavCooldownSeconds: typeof cd === "number" && cd > 0 && cd < 86400 ? cd : null,
+    goons
+  };
+}
+
+// src/main/syncGuard.ts
+function datasetSize(data) {
+  if (Array.isArray(data)) return data.length;
+  if (!data || typeof data !== "object") return 0;
+  const o = data;
+  for (const k of ["maps", "items", "traders"]) {
+    const v = o[k];
+    if (v && typeof v === "object") return Array.isArray(v) ? v.length : Object.keys(v).length;
+  }
+  return Object.keys(o).length;
+}
+function shrankTooMuch(oldSize, newSize) {
+  return oldSize >= 10 && newSize < oldSize * 0.85;
 }
 
 // src/main/fixes.ts
@@ -320,10 +354,18 @@ Deno.serve(async (req) => {
       out.push([name, r.data, r.applied]);
       return r.data;
     };
-    const T = fix("traders", buildTraders(await get(mode, "traders"), await get(mode, "traders_en")));
-    const mapsFile = await get(mode, "maps");
-    const M = fix("maps", buildMaps(mapsFile.maps, await get(mode, "maps_en"), mapsFile.lootContainers));
-    const I = fix("items", buildItems((await get(mode, "items")).items, await get(mode, "items_en"), T));
+    const tradersRaw = await get(mode, "traders");
+    const tradersEn = await get(mode, "traders_en");
+    const T = fix("traders", buildTraders(tradersRaw, tradersEn));
+    const mapsEn = await get(mode, "maps_en");
+    let mapsFile = await get(mode, "maps");
+    const M = fix("maps", buildMaps(mapsFile.maps, mapsEn, mapsFile.lootContainers));
+    const goons = buildGame(void 0, void 0, void 0, mapsFile, mapsEn).goons;
+    mapsFile = null;
+    let itemsFile = await get(mode, "items");
+    const I = fix("items", buildItems(itemsFile.items, await get(mode, "items_en"), T));
+    out.push(["game", { ...buildGame(tradersRaw, tradersEn, { fleaMarket: itemsFile.fleaMarket, settings: itemsFile.settings }, void 0), goons }, 0]);
+    itemsFile = null;
     out.push(["prices", buildPrices(I), 0]);
     const tasks = fix("tasks", buildTasks((await get(mode, "tasks")).tasks, await get(mode, "tasks_en"), I, T, M.maps));
     fix("hideout", buildHideout(await get(mode, "hideout"), await get(mode, "hideout_en"), I, T));
@@ -331,16 +373,29 @@ Deno.serve(async (req) => {
     fix("crafts", Array.isArray(crafts) ? crafts : Object.values(crafts));
     fix("barters", buildBarters(await get(mode, "barters"), T));
     if (Object.keys(I).length < 1e3 || tasks.length < 100) throw new Error("tarkov.dev data looks incomplete, not saving");
+    const statsRes = await db("rpc/dataset_stats", { method: "POST", body: JSON.stringify({ p_mode: mode }) });
+    const stats = statsRes.ok ? await statsRes.json() : [];
+    const kept = [];
     const now = (/* @__PURE__ */ new Date()).toISOString();
     for (const [name, data, applied] of out) {
+      const old = stats.find((r2) => r2.name === name);
+      if (old?.hold_until && Date.parse(old.hold_until) > Date.now()) {
+        kept.push(`${name} (on hold)`);
+        continue;
+      }
+      if (old && shrankTooMuch(old.n, datasetSize(data))) {
+        kept.push(`${name} (new copy has ${datasetSize(data)} entries, we have ${old.n})`);
+        continue;
+      }
       const r = await db("datasets?on_conflict=mode,name", {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
         body: JSON.stringify({ mode, name, data, fixes_applied: applied, updated_at: now })
       });
-      if (!r.ok) throw new Error(`saving ${name}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+      if (!r.ok) kept.push(`${name} (not saved: ${r.status} ${(await r.text()).slice(0, 120)})`);
     }
-    return json({ mode, saved: out.map(([n, , a]) => `${n} (${a} fixes)`), at: now });
+    if (kept.length) console.warn(`kept our copy of: ${kept.join("; ")}`);
+    return json({ mode, saved: out.filter(([n]) => !kept.some((k) => k.startsWith(`${n} `))).map(([n, , a]) => `${n} (${a} fixes)`), kept, at: now });
   } catch (err) {
     console.error(err);
     return json({ mode, error: err instanceof Error ? err.message : String(err) }, 500);

@@ -21,6 +21,10 @@ const api: SettingsBridge = {
   onOpenFeedback: (cb) => {
     ipcRenderer.on("settings-ui:open-feedback", () => cb());
   },
+  testSound: () => ipcRenderer.send("settings-ui:test-sound"),
+  newSquadCode: () => ipcRenderer.invoke("settings-ui:squad-new"),
+  squadStatus: () => ipcRenderer.invoke("settings-ui:squad-status"),
+  openLink: (url) => ipcRenderer.send("settings-ui:open-link", url),
 };
 
 contextBridge.exposeInMainWorld("settingsApi", api);

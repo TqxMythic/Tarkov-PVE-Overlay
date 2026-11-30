@@ -2,6 +2,8 @@
 // owner's private Discord forum channel as its own forum post. The Discord webhook lives only in the database
 // (private.secrets, read through the service-role-only rpc feedback_config), never in the app or the repo.
 // Only PCs that activated an access key can send (rpc feedback_claim), at most 5 an hour and 15 a day each.
+// "Wrong data" reports are also saved as fix suggestions (private.fix_suggestions); the Discord post
+// gives the suggestion's number to accept it with private.accept_suggestion.
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void };
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -30,6 +32,7 @@ Deno.serve(async (req) => {
     const name = clean(b.name, 40);
     const version = clean(b.version, 20) || "?";
     const machine = clean(b.machine, 80);
+    const about = clean(b.about, 120);
     if (!kind) return json({ error: "Pick Bug, Idea or Wrong data." }, 400);
     if (message.length < 5) return json({ error: "Write a little more about it." }, 400);
     const logs = typeof b.logs === "string" ? b.logs.slice(-MAX_LOG) : "";
@@ -49,7 +52,14 @@ Deno.serve(async (req) => {
     const tag = cfg.tags?.[kind];
     const ping = typeof cfg.ping === "string" && /^\d{15,22}$/.test(cfg.ping) ? cfg.ping : null;
 
-    const firstLine = message.split("\n")[0].slice(0, 80);
+    let suggestion: number | null = null;
+    if (kind === "data") {
+      const r = await rpc("feedback_suggest", { p_machine: machine, p_name: name, p_about: about, p_message: message, p_version: version });
+      if (r.ok) suggestion = Number(await r.json()) || null;
+      else console.error("feedback_suggest answered", r.status, await r.text());
+    }
+
+    const firstLine = (about ? `${about}: ` : "") + message.split("\n")[0].slice(0, 80);
     const payload: Record<string, unknown> = {
       username: "Overlay feedback",
       thread_name: `[${KINDS[kind]}] ${firstLine}`.slice(0, 100),
@@ -64,6 +74,10 @@ Deno.serve(async (req) => {
           { name: "From", value: name || "(no name given)", inline: true },
           { name: "Version", value: version, inline: true },
           { name: "PC", value: `\`${machine.slice(0, 8)}\``, inline: true },
+          ...(about ? [{ name: "About", value: about, inline: false }] : []),
+          ...(suggestion
+            ? [{ name: `Suggestion #${suggestion}`, value: `To fix it: \`select private.accept_suggestion(${suggestion}, '<dataset>', '<target id>', '<patch json>');\` or \`select private.reject_suggestion(${suggestion});\``, inline: false }]
+            : []),
         ],
         timestamp: new Date().toISOString(),
       }],

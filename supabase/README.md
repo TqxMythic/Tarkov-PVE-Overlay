@@ -32,3 +32,20 @@ PCs. Run these in the Supabase SQL editor:
 - Allow more PCs on a key: `update private.access_keys set max_uses = 8 where label = 'starter';`
 
 access-codes.json (scripts/access-code.mjs) is now only an offline fallback for activation.
+
+## 0.3.0: backups, fix suggestions, squads (`v030-setup.sql`)
+
+- **Our own copy stays safe.** `sync-data` refuses a new tarkov.dev copy with more than 15% fewer entries than
+  ours (`src/main/syncGuard.ts`) and says so in its reply (`kept`). Every dataset is backed up daily at 04:17
+  UTC into `private.dataset_backups` (14 days kept). To put a day back and stop the sync overwriting it for a week:
+  `select private.restore_dataset('2026-11-29', 'pve', 'tasks');`
+  To let the sync take over again: `update public.datasets set hold_until = null where mode = 'pve' and name = 'tasks';`
+  The app also falls back to an old database copy if tarkov.dev is down.
+- **New dataset `game`:** trader restock times, flea fee rates, base scav cooldown and Goons reports.
+- **Wrong data → fix suggestions.** Each "Wrong data" report is saved in `private.fix_suggestions` and its
+  number is in the Discord post. See open ones with `select * from private.open_suggestions;`, then
+  `select private.accept_suggestion(12, 'tasks', '<task id>', '{"minPlayerLevel": 10}');` (becomes a row in
+  `public.fixes`, applied at the next hourly sync) or `select private.reject_suggestion(12, 'why');`.
+- **Squads.** `public.squad_sync` (callable with the anon key, but only by activated PCs) stores each PC's
+  needs in `private.squad_members` and returns its squadmates'. Codes look like `ABCD-EFGH-JKLM`; 10 PCs per
+  squad; rows unused for 30 days are removed.

@@ -36,6 +36,7 @@ export async function sendFeedback(
         type,
         message: message.slice(0, 1500),
         name: String(input.name ?? "").trim().slice(0, 40),
+        about: type === "data" ? String(input.about ?? "").trim().slice(0, 120) || undefined : undefined,
         version: app.getVersion(),
         machine: machineId(),
         logs: diag ?? undefined,

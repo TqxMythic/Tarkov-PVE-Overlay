@@ -39,6 +39,14 @@ export interface Settings {
     betweenAuto: boolean;
     /** The tracked-quests panel (top left). */
     tracker: boolean;
+    /** Trader restock times in the between-raid panels. */
+    traders: boolean;
+    /** Recent Goons sightings in the between-raid panels. */
+    goons: boolean;
+    /** The flea fee row in the price check. */
+    fleaFee: boolean;
+    /** The scav cooldown countdown on the status strip. */
+    scavTimer: boolean;
   };
   tracker: {
     /** In raid, only show tracked quests with steps on the map you're on. */
@@ -78,8 +86,32 @@ export interface Settings {
     questColor: string;
     /** Locked doors with the key that opens them (keys for tracked quests stand out). */
     keyMarkers: boolean;
+    /** A faint line through the spots you took screenshots at this raid. */
+    trail: boolean;
     /** Loot containers to show, by kind. */
     loot: { safe: boolean; pc: boolean; stash: boolean; med: boolean; weapon: boolean };
+  };
+  /** Sounds and reminders. */
+  alerts: {
+    /** Chime when a raid is found (matching done). */
+    matchFound: boolean;
+    /** Chime when the raid countdown starts. */
+    raidStarting: boolean;
+    /** Chime when your scav is ready again. */
+    scavReady: boolean;
+    /** A reminder on screen when a quest fails, so you restart it. */
+    failedQuest: boolean;
+    /** 0 to 1. */
+    volume: number;
+    /** Your scav cooldown in minutes; 0 = the game's base cooldown. */
+    scavCooldownMin: number;
+  };
+  /** Friends in the same squad see each other's needed quest and hideout items. */
+  squad: {
+    /** Shown to your squad. */
+    name: string;
+    /** "ABCD-EFGH-JKLM", or null when you're not in a squad. */
+    code: string | null;
   };
   screenshots: {
     /** Leave null for Documents\Escape From Tarkov\Screenshots. */
@@ -196,6 +228,8 @@ export interface RaidState {
   /** When the raid began (ms since epoch), from GameStarted. */
   startedAt: number | null;
   endedAt: number | null;
+  /** PMC or scav raid, from the profile the raid was created for (null if unknown). */
+  raidType: "pmc" | "scav" | null;
   /** Set when the logs look like a Tarkov patch changed them (raid detection may not work). */
   logWarning: string | null;
   updatedAt: number;
@@ -212,7 +246,9 @@ export interface PriceItem {
   fleaPrice: number | null;
   perSlot: number | null;
   bestTrader: { name: string; price: number } | null;
-  /** Where the item sells for the most, before flea fees. */
+  /** Roubles the flea charges to list one at the 24h average (before Intel Center discounts), or null. */
+  fleaFee?: number | null;
+  /** Where the item sells for the most (after the flea fee when it's known). */
   bestPlace: "flea" | "trader" | null;
   /** How much more the best place pays than the other option. */
   bestPlaceMargin: number | null;
@@ -229,7 +265,7 @@ export interface PriceItem {
 export interface KeepFlag {
   /** keep: a tracked quest, the hideout or Kappa needs it · maybe: only other open quests · sell: nothing does. */
   verdict: "keep" | "maybe" | "sell";
-  reasons: { kind: "tracked" | "hideout" | "kappa" | "quest"; text: string; count: number; fir: boolean }[];
+  reasons: { kind: "tracked" | "hideout" | "kappa" | "quest" | "squad"; text: string; count: number; fir: boolean }[];
   /** How many you need for tracked quests, hideout and Kappa together. */
   total: number;
 }
@@ -311,6 +347,17 @@ export interface OverlayBridge {
   onQuestPicker(cb: (open: boolean) => void): void;
   /** Tracking or ticks changed (here or from the logs). */
   onQuestsChanged(cb: () => void): void;
+  /** A short message to show on screen (e.g. a failed quest to restart). */
+  onNotify(cb: (n: OverlayNotice) => void): void;
+  /** When your scav is ready again (ms since epoch), or null. */
+  getScavReady(): Promise<number | null>;
+  onScavReady(cb: (at: number | null) => void): void;
+}
+
+export interface OverlayNotice {
+  /** test-sound only plays the chime. */
+  kind: "quest-failed" | "info" | "test-sound";
+  text: string;
 }
 
 /** Something the game logged that we keep track of between sessions. */
@@ -349,7 +396,32 @@ export interface BetweenData {
     maxed: number;
   };
   lastRaid: { mapName: string; queueSeconds: number | null; loadSeconds: number | null; raidSeconds: number | null; endedAt: number | null } | null;
+  /** Quests that failed in the last week and haven't been restarted. */
+  failed: { name: string; trader: string; at: number }[];
+  /** Trader restock times (ISO), soonest first. */
+  traders: { name: string; resetAt: string }[];
+  /** Recent Goons sightings reported to tarkov.dev, newest first. */
+  goons: { mapName: string; at: number }[];
+  /** When your scav is ready again (ms since epoch), or null. */
+  scavReadyAt: number | null;
+  /** Your squad (Settings → Squad); null when you're not in one. */
+  squad: SquadView | null;
   /** Set when tarkov.dev couldn't be reached and names/crafts may be missing. */
+  error: string | null;
+}
+
+/** What one player still needs, shared with their squad. */
+export interface SquadNeeds {
+  /** Tracked and active quests (names). */
+  quests: string[];
+  /** Items for their open quest steps and next hideout upgrades. */
+  items: { id: string; name: string; count: number; fir: boolean; for: string }[];
+}
+
+export interface SquadView {
+  code: string;
+  members: { name: string; updatedAt: string; needs: SquadNeeds }[];
+  /** Why the last sync failed, if it did. */
   error: string | null;
 }
 
@@ -449,12 +521,22 @@ export interface SettingsBridge {
   feedbackSend(input: FeedbackInput): Promise<FeedbackResult>;
   /** The tray's "Send feedback…" asks the Settings window to open the form. */
   onOpenFeedback(cb: () => void): void;
+  /** Plays the alert chime on the overlay at the current volume. */
+  testSound(): void;
+  /** A new random squad code. */
+  newSquadCode(): Promise<string>;
+  /** Syncs with the squad now; returns who's in it or what went wrong. */
+  squadStatus(): Promise<SquadView | null>;
+  /** Opens a credits / help link in the browser (only known sites). */
+  openLink(url: string): void;
 }
 
 export interface FeedbackInput {
   type: "bug" | "idea" | "data";
   message: string;
   name: string;
+  /** For wrong data: the item, quest or map it's about. */
+  about?: string;
   /** Attach version, settings, raid state and recent overlay messages. */
   diagnostics: boolean;
 }
