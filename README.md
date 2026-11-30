@@ -29,8 +29,8 @@ Right now it does six things:
   where to sell it, and which quests need it. For ammo it adds pen, damage, armor damage, frag chance, which
   armor classes it handles, and the other rounds of that caliber with their prices. It also lists trader
   barters that give the item (and whether that beats the flea) and barters you can trade it into. The flea fee
-  and what you'd get after it are shown, and "best place to sell" counts the fee. Data comes
-  from the free tarkov.dev API (`gameMode: pve`), cached for 5 minutes.
+  and what you'd get after it are shown, and "best place to sell" counts the fee. Prices are
+  PVE prices from the overlay's own database, refreshed hourly.
 
 ![Price check demo](docs/demo-price-check.png)
 ![In-raid strip](docs/demo-in-raid.png)
@@ -54,7 +54,7 @@ The tracked quests then sit in a panel at the top left:
 - **Once a map loads and in raid:** only quests with something to do on that map, and only those steps. Steps
   for other maps fold into "+1 on other maps". You can turn this narrowing off in Settings.
 - **Between raids (`F8`):** tracked quests and their steps head the Quests panel.
-- **On the map (`F6`):** where your tracked steps happen shows as khaki diamonds, using tarkov.dev's quest
+- **On the map (`F6`):** where your tracked steps happen shows as khaki diamonds, using the quest
   zones and quest-item spawn points. The full map labels each one, and both maps show the nearest one and how
   far away it is. Steps you tick off disappear. Some steps (kill anywhere, hand-ins) have no spot.
 
@@ -62,14 +62,14 @@ A quest stops being tracked by itself when the logs say you handed it in or fail
 quests by themselves** in Settings to have quests you start tracked automatically.
 
 Tarkov doesn't log progress on single steps (kills, items found), so ticking steps off is up to you. The
-steps' wording comes from tarkov.dev and is cached for a day.
+steps' wording comes from the overlay's database and is cached for a day.
 
 ## Between-raid panels
 
 - **Quests:** Tarkov logs a message whenever a quest starts, fails or is handed in. The overlay saves those
   (in `%APPDATA%\tarkov-pve-overlay\progress.json`, PVE and PVP separately) and, the first time it runs,
   reads the older log folders Tarkov keeps, so you start with a list. Quests you took before those logs
-  existed won't show until they next change. Names, maps and "keep" items come from tarkov.dev.
+  existed won't show until they next change. Names, maps and "keep" items come from the overlay's database.
 - **Hideout:** set each station's level once in Settings → **Hideout** (separately for PVE and PVP). The panel
   then lists the next upgrades you can build, cheapest-looking first, with their items, money, trader and skill
   needs and build time; the ones still waiting on another station; and every item those upgrades need added
@@ -86,14 +86,14 @@ Settings). `F8` shows or hides them any time.
 
 Every time you press Tarkov's screenshot key (Print Screen by default), the game saves a screenshot to
 `Documents\Escape From Tarkov\Screenshots` and puts your coordinates and facing in the filename. The overlay
-reads only that filename, the same trick tarkov.dev, TarkovMonitor and Overwolf's Tarkov Mapper use. It never
+reads only that filename, the same trick other well-known Tarkov map tools use. It never
 presses the key for you, because a macro sending input to the game is exactly the kind of thing to avoid.
 Bind the screenshot key to a spare mouse button if you want quick fixes.
 
 - Screenshots the overlay reads are moved to the **Recycle Bin** a few seconds later, so they don't pile up.
   You can turn this off in Settings.
 - The footer shows how old your position is ("fix 0:42 ago"), so you never trust a stale dot.
-- Map art and extract positions come from tarkov.dev and are cached in `%APPDATA%\tarkov-pve-overlay\map-cache`
+- Map art and extract positions are downloaded and cached in `%APPDATA%\tarkov-pve-overlay\map-cache`
   after the first download. Customs, Factory, Woods, Shoreline, Interchange, Reserve, Lighthouse, Streets,
   Ground Zero and Terminal have map art. The Lab and Labyrinth don't have it yet.
 - Shape, size and zoom of the mini map are in Settings.
@@ -123,7 +123,7 @@ The first launch opens Settings; after that the overlay lives in the tray (botto
 ```powershell
 cd "$HOME\Documents\Websites\tarkov overlay"
 npm install
-npm start          # real tarkov.dev prices
+npm start          # real prices
 npm run demo       # sample data, opens the price check right away (works offline)
 ```
 
@@ -202,17 +202,17 @@ Both are unsigned, so Windows SmartScreen warns the first time. Signing needs a 
 ```
 src/
   main/main.ts        window, click-through, hotkeys, tray, IPC
-  main/tarkovApi.ts   tarkov.dev GraphQL price search + cache + demo data
+  main/tarkovApi.ts   price search + cache + demo data
   main/logWatcher.ts  finds and follows the game logs, parses raid state
   main/screenshotWatcher.ts  position + facing from screenshot filenames
-  main/mapData.ts     where each map's SVG sits in game coordinates (from tarkov.dev)
+  main/mapData.ts     where each map's SVG sits in game coordinates
   main/mapAssets.ts   downloads and caches map SVGs and extracts
   main/progress.ts    quest progress and flea sales saved from the logs
-  main/tarkovData.ts  quests, crafts and item names from tarkov.dev (cached)
+  main/tarkovData.ts  quests, crafts and item names (cached)
   main/between.ts     builds the between-raid panels (craft profit maths lives here)
   main/quests.ts      quest steps for the quest picker and tracker
   main/holdKey.ts     tap vs hold on the map key
-  main/queries.ts     every tarkov.dev query, checked against their schema by `npm test`
+  main/queries.ts     every data query, checked against the schema by `npm test`
   main/settings.ts    settings.json in %APPDATA%\tarkov-pve-overlay
   preload/preload.ts  the only bridge between the page and Electron (window.overlay)
   renderer/           index.html, styles.css, renderer.ts (the panels)
@@ -224,13 +224,13 @@ src/
 ## Tests
 
 `npm test` builds the app and checks the log parser (raid states, quest and flea messages), screenshot
-filename parsing, price check ammo and barter maths, craft profit maths, hideout upgrades, quest steps and tracking, tap vs hold on the map key, and every tarkov.dev query against tarkov.dev's published schema
+filename parsing, price check ammo and barter maths, craft profit maths, hideout upgrades, quest steps and tracking, tap vs hold on the map key, and every data query against the published schema
 (`test/fixtures/tarkov-schema.graphql`).
 
 ## Staying on the safe side of BSG's rules
 
 PVE uses the same client, EULA and BattlEye as PVP, so a PVE ban is an account ban. This overlay only uses
-what tools like TarkovMonitor, tarkov.dev and the Overwolf Tarkov apps have used openly for years:
+what well-known Tarkov companion tools have used openly for years:
 
 - **OK:** a normal always-on-top window, public web APIs, reading files the game writes to disk (logs,
   screenshot filenames). Hold-to-peek asks Windows whether the map key is still down (`GetAsyncKeyState`,
@@ -242,10 +242,9 @@ what tools like TarkovMonitor, tarkov.dev and the Overwolf Tarkov apps have used
 
 ## Credits
 
-- Prices, quests, hideout, crafts, barters, ammo and map data: [tarkov.dev](https://tarkov.dev) (the-hideout).
-  `test/fixtures/tarkov-schema.graphql` is copied from
+- `test/fixtures/tarkov-schema.graphql` is copied from
   [the-hideout/tarkov-api](https://github.com/the-hideout/tarkov-api) (GPL-3.0) so tests can check queries offline.
-- Map art: tarkov.dev's SVG maps by Shebuka and the tarkov.dev team, downloaded at runtime, not bundled.
+- Map art is downloaded at runtime, not bundled.
   **Maps by [tarkov.dev](https://tarkov.dev), licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).**
   Because of that licence the overlay is free and must stay non-commercial. The credit is shown in
   Settings → About and in every release's notes.

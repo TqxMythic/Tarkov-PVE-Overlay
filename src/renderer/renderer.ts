@@ -132,7 +132,7 @@ function showResult(res: PriceSearchResult, selected = 0) {
   lastResult = res;
   if (!res.items.length) {
     resultEl.innerHTML = res.error
-      ? `<div class="msg">Couldn't reach tarkov.dev: ${esc(res.error)}</div>`
+      ? `<div class="msg">Couldn't reach the price server: ${esc(res.error)}</div>`
       : res.query.length >= 2 ? `<div class="msg">No items match “${esc(res.query)}”.</div>` : "";
     altsEl.innerHTML = "";
     updatedEl.textContent = "";
@@ -143,7 +143,7 @@ function showResult(res: PriceSearchResult, selected = 0) {
   altsEl.innerHTML = res.items
     .map((it, i) => (i === selected ? "" : `<button class="alt" data-i="${i}"><span>${esc(it.name)}</span><span class="num">${rub(it.fleaPrice)}</span></button>`))
     .join("");
-  sourceEl.textContent = res.error ? "Offline · showing cached prices" : "PVE prices from tarkov.dev";
+  sourceEl.textContent = res.error ? "Offline · showing cached prices" : "PVE prices";
   updatedEl.textContent = top.updated ? `updated ${ago(top.updated)}` : "";
 }
 
@@ -661,7 +661,7 @@ function renderMap() {
     return noMap(view, "Loading map…");
   }
   if (!assets) return noMap(view, "No map art for this map yet.");
-  if (!assets.svg) return noMap(view, "Couldn't download the map from tarkov.dev.");
+  if (!assets.svg) return noMap(view, "Couldn't download the map.");
 
   const cfg = assets.config;
   const box = mapBox(cfg);
@@ -877,7 +877,7 @@ async function refreshBetween() {
   const untracked = q.active.filter((t) => !t.tracked).length;
   const shown = tracked.length ? 5 : 8;
   const more = untracked > shown ? `<div class="sub">+${untracked - shown} more</div>` : "";
-  const unknown = q.unknown ? `<div class="sub">${q.unknown} more the logs mention but tarkov.dev couldn't name.</div>` : "";
+  const unknown = q.unknown ? `<div class="sub">${q.unknown} more the logs mention that the game data doesn't name yet.</div>` : "";
   const keep = q.keep.length
     ? `<div class="row" style="margin-top:calc(var(--u)*8)"><span class="k">Keep (found in raid)</span><span class="t">${q.keep.reduce((n, k) => n + k.count, 0)} items</span></div>
        <div class="sub">${q.keep.slice(0, 6).map((k) => `${esc(k.name)} ×${k.count}`).join(" · ")}${q.keep.length > 6 ? " …" : ""}</div>`
@@ -938,7 +938,7 @@ async function refreshBetween() {
     ? d.crafts
         .map((c) => `<div class="row"><span>${esc(c.name)}<span class="sub">· ${esc(c.station)} · ${c.hours} h</span></span><span class="num g">${kRub(c.perHour)}</span></div>`)
         .join("")
-    : `<div class="empty">${d.error ? "Couldn't load crafts from tarkov.dev." : "No profitable crafts right now."}</div>`;
+    : `<div class="empty">${d.error ? "Couldn't load crafts." : "No profitable crafts right now."}</div>`;
 
   $("bw-cnote").textContent = d.craftsFiltered ? "Before flea fees · your station levels" : "Before flea fees · all station levels (set yours in Settings)";
 
@@ -967,7 +967,7 @@ async function refreshBetween() {
       ? hList + hMore + hBlocked + hItems
       : h.blocked.length
         ? hBlocked
-        : `<div class="empty">${d.error ? "Couldn't load the hideout from tarkov.dev." : "Everything's built. Nice."}</div>`;
+        : `<div class="empty">${d.error ? "Couldn't load the hideout." : "Everything's built. Nice."}</div>`;
 
   const s = d.sales;
   const sales = s.today
@@ -994,7 +994,7 @@ async function refreshBetween() {
   const patchNote = d.patch && currentSettings?.show.patchNotice !== false
     ? `${d.patch.title}, ${agoMin(d.patch.at)}: quest and price data may be a bit off for a day or two. Spot something wrong? Send feedback.`
     : "";
-  $("bw-error").textContent = [d.error ? `tarkov.dev: ${d.error} (showing saved data)` : "", patchNote].filter(Boolean).join(" · ");
+  $("bw-error").textContent = [d.error ? `Game data: ${d.error} (showing saved data)` : "", patchNote].filter(Boolean).join(" · ");
 }
 
 window.overlay.onBetweenVisible((v) => {
@@ -1014,7 +1014,7 @@ function applySettings(s: Settings) {
   root.setProperty("--full", String(s.minimap.fullSize));
   root.setProperty("--quest", s.minimap.questColor);
   if (!raid || raid.sessionMode === "unknown") $("mode").textContent = s.gameMode === "pve" ? "PVE" : "PVP";
-  sourceEl.textContent = `${s.gameMode === "pve" ? "PVE" : "PVP"} prices from tarkov.dev`;
+  sourceEl.textContent = `${s.gameMode === "pve" ? "PVE" : "PVP"} prices`;
   $("hk-toggle").textContent = s.hotkeys.togglePanels;
   $("hk-price").textContent = s.hotkeys.priceCheck;
   $("hk-map").textContent = s.hotkeys.minimap;
@@ -1153,7 +1153,7 @@ function renderPicker(keepSel = true) {
         !questsData
           ? "Loading quests…"
           : questsData.error && !all.length
-            ? `Couldn't load quests from tarkov.dev: ${esc(questsData.error)}`
+            ? `Couldn't load quests: ${esc(questsData.error)}`
             : words.length
               ? `No quests match “${esc(qq.value)}”.`
               : "No quests yet."

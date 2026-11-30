@@ -1,5 +1,7 @@
 Tarkov PVE overlay for Windows.
 
+**New in 0.3.3:** small wording tidy-ups.
+
 **New in 0.3.2:** more accurate data.
 - The overlay's server now checks Battlestate's Steam announcements every hour. When a patch lands, it refreshes the game data right away, and for 2 days the between-raid panels say data may be a bit off (you can turn that note off in Settings).
 - Flea prices that suddenly jump or drop 5× are held back for an hour until they're confirmed, so one bad listing doesn't throw off the price check.
@@ -15,6 +17,6 @@ Also new in 0.3.1: your progress is backed up by itself (Settings → Backup). I
 
 **Keys:** F5 price check · F6 map (hold to peek) · F7 hide panels · F8 between-raid panels · F9 quest picker · F10 settings · F11 ammo chart
 
-**Credits:** maps by [tarkov.dev](https://tarkov.dev), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Game data from tarkov.dev. The overlay is free.
+**Credits:** maps by [tarkov.dev](https://tarkov.dev), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The overlay is free.
 
-Uses only public tarkov.dev data and files the game writes (logs, screenshot names). It never reads game memory or the screen. Not affiliated with Battlestate Games.
+Uses only public game data and files the game writes (logs, screenshot names). It never reads game memory or the screen. Not affiliated with Battlestate Games.

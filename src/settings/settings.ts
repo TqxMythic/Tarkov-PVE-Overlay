@@ -324,7 +324,7 @@
     $("hideoutHint").textContent =
       `Set each station's level for your ${h.mode === "pve" ? "PVE" : "PVP"} profile. Best crafts then only show what you can run, and the between-raid panels list what to build next.`;
     if (!h.stations.length) {
-      stationsEl.innerHTML = `<div class="hint">${h.error ? `Couldn't load stations from tarkov.dev: ${escH(h.error)}` : "No stations yet."}</div>`;
+      stationsEl.innerHTML = `<div class="hint">${h.error ? `Couldn't load stations: ${escH(h.error)}` : "No stations yet."}</div>`;
       return;
     }
     stationsEl.innerHTML = h.stations

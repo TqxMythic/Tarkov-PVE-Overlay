@@ -28,7 +28,7 @@
         <span class="ctl"><input type="checkbox" id="betweenAuto" class="switch"></span></label>
       <label class="row" for="showTraders"><span>Trader restock times<small>In the between-raid panels</small></span>
         <span class="ctl"><input type="checkbox" id="showTraders" class="switch"></span></label>
-      <label class="row" for="showGoons"><span>Goons sightings<small>Recent reports from tarkov.dev, in the between-raid panels</small></span>
+      <label class="row" for="showGoons"><span>Goons sightings<small>Recent player reports, in the between-raid panels</small></span>
         <span class="ctl"><input type="checkbox" id="showGoons" class="switch"></span></label>
       <label class="row" for="showFleaFee"><span>Flea fee in the price check<small>What listing costs and what you'd get after it</small></span>
         <span class="ctl"><input type="checkbox" id="showFleaFee" class="switch"></span></label>
@@ -106,18 +106,18 @@
         <span class="ctl"><input type="range" id="radius" min="40" max="400" step="10"><output for="radius"></output></span></label>
       <label class="row" for="fullSize"><span>Full map size</span>
         <span class="ctl"><input type="range" id="fullSize" min="300" max="700" step="20"><output for="fullSize"></output></span></label>
-      <label class="row" for="questMarkers"><span>Tracked quest spots on the map<small>Where your tracked quests' steps happen, from tarkov.dev</small></span>
+      <label class="row" for="questMarkers"><span>Tracked quest spots on the map<small>Where your tracked quests' steps happen</small></span>
         <span class="ctl"><input type="checkbox" id="questMarkers" class="switch"></span></label>
       <div class="row"><span>Quest spot colour<small>Colour of the quest diamonds and their names on the mini and full map</small></span>
         <span class="ctl swatches" id="questColor">
           <button type="button" data-c="#a8966a" title="Khaki (default)"></button><button type="button" data-c="#f2c94c" title="Gold"></button><button type="button" data-c="#4fc3f7" title="Blue"></button><button type="button" data-c="#7fd46a" title="Green"></button><button type="button" data-c="#e66be0" title="Pink"></button><button type="button" data-c="#ffffff" title="White"></button>
           <input type="color" id="questColorPick" title="Pick any colour" aria-label="Pick any colour">
         </span></div>
-      <label class="row" for="bossMarkers"><span>Boss spawn spots on the map<small>Skulls where a boss can spawn, with its spawn chance; from tarkov.dev</small></span>
+      <label class="row" for="bossMarkers"><span>Boss spawn spots on the map<small>Skulls where a boss can spawn, with its spawn chance</small></span>
         <span class="ctl"><input type="checkbox" id="bossMarkers" class="switch"></span></label>
-      <label class="row" for="mineMarkers"><span>Minefields on the map<small>Outlined areas with a mine icon where landmines are; from tarkov.dev</small></span>
+      <label class="row" for="mineMarkers"><span>Minefields on the map<small>Outlined areas with a mine icon where landmines are</small></span>
         <span class="ctl"><input type="checkbox" id="mineMarkers" class="switch"></span></label>
-      <label class="row" for="sniperMarkers"><span>Scav sniper areas on the map<small>Outlined areas with a scope icon that scav snipers cover; from tarkov.dev</small></span>
+      <label class="row" for="sniperMarkers"><span>Scav sniper areas on the map<small>Outlined areas with a scope icon that scav snipers cover</small></span>
         <span class="ctl"><input type="checkbox" id="sniperMarkers" class="switch"></span></label>
       <label class="row" for="keyMarkers"><span>Locked doors and keys<small>Key icon at each locked door (hover for the key); marked rooms in red, keys your tracked quests need in gold</small></span>
         <span class="ctl"><input type="checkbox" id="keyMarkers" class="switch"></span></label>
@@ -188,7 +188,7 @@
 
     <section>
       <h2>About</h2>
-      <p class="hint credits">Maps by <a href="https://tarkov.dev" target="_blank">tarkov.dev</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a>. Game data from <a href="https://tarkov.dev" target="_blank">tarkov.dev</a>.</p>
+      <p class="hint credits">Maps by <a href="https://tarkov.dev" target="_blank">tarkov.dev</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a>.</p>
       <p class="hint">The overlay is free and stays free. It never reads or changes the game's memory, files or network traffic.</p>
     </section>
   </main>
@@ -208,7 +208,7 @@
       <div class="seg fb-type" id="fbType" role="radiogroup" aria-label="Kind of feedback">
         <button type="button" data-v="bug" role="radio">Bug</button><button type="button" data-v="idea" role="radio">Idea</button><button type="button" data-v="data" role="radio">Wrong data</button>
       </div>
-      <label class="fb-label" for="fbAbout" id="fbAboutLabel" hidden>Which item, quest or map? <small>As tarkov.dev names it</small></label>
+      <label class="fb-label" for="fbAbout" id="fbAboutLabel" hidden>Which item, quest or map? <small>As the overlay names it</small></label>
       <input type="text" id="fbAbout" maxlength="120" autocomplete="off" spellcheck="false" hidden>
       <label class="fb-label" for="fbMsg">What happened, or what would you like?</label>
       <textarea id="fbMsg" rows="6" maxlength="1500" placeholder="For bugs: what you did, what you expected, what happened instead. For wrong data: which map, quest or item."></textarea>

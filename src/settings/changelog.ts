@@ -1,6 +1,9 @@
 // Version history shown by the "What's new" button in Settings. Newest first.
 // Plain browser script (no imports), loaded before settings.js. Add an entry with every release.
 const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
+  { version: "0.3.3", date: "2026-11-30", changes: [
+    "Small wording tidy-ups in Settings, the price check and the between-raid panels.",
+  ] },
   { version: "0.3.2", date: "2026-11-30", changes: [
     "When Battlestate posts a patch on Steam, the overlay's server refreshes the game data within the hour. For 2 days after, the between-raid panels say data may be a bit off (Settings → Patch day note).",
     "Flea prices that suddenly jump or drop 5× are held back until the next hourly check confirms them, so one odd listing doesn't throw off the price check.",
@@ -18,7 +21,7 @@ const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
     "The price check shows the flea fee and what you actually get, and Best place to sell now counts the fee.",
     "Route trail: a dashed line on the map through the spots you took position screenshots at this raid (Settings → Map).",
     "Wrong data feedback now asks which item, quest or map it's about, so fixes from players reach everyone faster.",
-    "The overlay keeps its own daily backup of the game data and refuses a broken update, so it keeps working if tarkov.dev has a bad day.",
+    "The overlay keeps its own daily backup of the game data and refuses a broken update, so it keeps working if the data source has a bad day.",
     "Credits: maps by tarkov.dev (CC BY-NC-SA 4.0), in Settings → About.",
   ] },
   { version: "0.2.7", date: "2026-11-30", changes: [
@@ -62,8 +65,8 @@ const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   ] },
   { version: "0.1.2", date: "2026-11-29", changes: [
     "Automatic updates for the installed version; the portable .exe tells you when a new version is out.",
-    "Data comes from the overlay's own database first, with tarkov.dev as the backup.",
+    "Data comes from the overlay's own database first, with a public backup source.",
   ] },
-  { version: "0.1.1", date: "2026-11-29", changes: ["Hideout, quests, crafts, prices and extracts load again after tarkov.dev's old data service went down."] },
+  { version: "0.1.1", date: "2026-11-29", changes: ["Hideout, quests, crafts, prices and extracts load again after the old data service went down."] },
   { version: "0.1.0", date: "2026-11-29", changes: ["First release: price check, mini and full map with extracts, tracked quests and quest picker, hideout and best crafts, between-raid panels and raid timer."] },
 ];
