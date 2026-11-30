@@ -17,10 +17,18 @@ Right now it does six things:
   price, and a 0–6 score for how well it goes through each armor class. Search, or click a column to sort.
 - **Quest tracker** (`F9` to pick quests): the steps of the quests you track, with the keys you need, in a
   panel at the top left. In raid it narrows to the map you're on.
+- **Squads** (Settings → Squad): friends with the same squad code see what each other still needs for
+  tracked quests and hideout upgrades, in the between-raid panels and as "Keep" in the price check. Only those
+  items and a squad name go through the overlay's own server, from activated PCs.
+- **Alerts** (Settings → Alerts): chimes when a raid is found and when it starts, a scav cooldown timer on the
+  status strip, and a reminder when a quest fails. Trader restock times and Goons sightings show between raids.
+- **TarkovTracker sync** (optional): with your own token, quests the logs say you finished or failed and steps
+  you tick are marked on TarkovTracker too, and Import reads your progress from it.
 - **Price check** (`F5`): type an item name and get the PVE flea 24h average, price per slot, best trader,
   where to sell it, and which quests need it. For ammo it adds pen, damage, armor damage, frag chance, which
   armor classes it handles, and the other rounds of that caliber with their prices. It also lists trader
-  barters that give the item (and whether that beats the flea) and barters you can trade it into. Data comes
+  barters that give the item (and whether that beats the flea) and barters you can trade it into. The flea fee
+  and what you'd get after it are shown, and "best place to sell" counts the fee. Data comes
   from the free tarkov.dev API (`gameMode: pve`), cached for 5 minutes.
 
 ![Price check demo](docs/demo-price-check.png)
@@ -237,6 +245,10 @@ what tools like TarkovMonitor, tarkov.dev and the Overwolf Tarkov apps have used
   `test/fixtures/tarkov-schema.graphql` is copied from
   [the-hideout/tarkov-api](https://github.com/the-hideout/tarkov-api) (GPL-3.0) so tests can check queries offline.
 - Map art: tarkov.dev's SVG maps by Shebuka and the tarkov.dev team, downloaded at runtime, not bundled.
+  **Maps by [tarkov.dev](https://tarkov.dev), licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).**
+  Because of that licence the overlay is free and must stay non-commercial. The credit is shown in
+  Settings → About and in every release's notes.
+- Optional progress sync uses [TarkovTracker](https://tarkovtracker.org)'s public API with each player's own token.
 - Log line formats and screenshot-position parsing follow
   [TarkovMonitor](https://github.com/the-hideout/TarkovMonitor).
 

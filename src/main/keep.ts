@@ -1,7 +1,7 @@
 // "Keep or sell" for the price check: is this item still needed for a tracked quest, the hideout
 // or Kappa, going by what this PC knows (quest log status, ticked steps, hideout levels)?
 // No Electron imports, so the tests can use it.
-import type { KeepFlag } from "../shared/types";
+import type { KeepFlag, SquadNeeds } from "../shared/types";
 import type { StationInfo, TaskInfo } from "./tarkovData";
 
 export interface KeepContext {
@@ -17,7 +17,10 @@ export interface KeepContext {
 
 const FINISHED = new Set(["finished", "failed", "success", "fail"]);
 
-export function keepFlag(itemId: string, tasks: TaskInfo[], stations: StationInfo[], ctx: KeepContext): KeepFlag {
+/** What squadmates still need (Settings → Squad). */
+export type SquadNeedList = { name: string; needs: SquadNeeds }[];
+
+export function keepFlag(itemId: string, tasks: TaskInfo[], stations: StationInfo[], ctx: KeepContext, squad: SquadNeedList = []): KeepFlag {
   const reasons: KeepFlag["reasons"] = [];
   const tracked = new Set(ctx.tracked);
   const done = new Set(ctx.doneSteps);
@@ -40,7 +43,12 @@ export function keepFlag(itemId: string, tasks: TaskInfo[], stations: StationInf
       if (r) reasons.push({ kind: "hideout", text: `${st.name} ${l.level}`, count: r.count, fir: false });
     }
   }
-  const order = { tracked: 0, hideout: 1, kappa: 2, quest: 3 } as const;
+  for (const m of squad) {
+    for (const n of m.needs.items ?? []) {
+      if (n.id === itemId) reasons.push({ kind: "squad", text: `${m.name}: ${n.for}`, count: n.count, fir: n.fir });
+    }
+  }
+  const order = { tracked: 0, hideout: 1, squad: 2, kappa: 3, quest: 4 } as const;
   reasons.sort((a, b) => order[a.kind] - order[b.kind]);
   const verdict = reasons.some((r) => r.kind !== "quest") ? "keep" : reasons.length ? "maybe" : "sell";
   return { verdict, reasons, total: reasons.filter((r) => r.kind !== "quest").reduce((n, r) => n + r.count, 0) };

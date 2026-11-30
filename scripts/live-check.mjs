@@ -50,6 +50,11 @@ for (const mode of ["pve", "regular"]) {
   const hits = J.searchItems(I, "m855a1");
   const pi = hits[0] && toPriceItem(withExtras(hits[0], I, B, Q));
   check("price search", pi?.shortName === "M855A1" && !!pi.ammo, JSON.stringify({ name: pi?.name, flea: pi?.fleaPrice, trader: pi?.bestTrader, ammo: pi?.ammo?.caliber, barters: pi?.barters?.length }));
+  const G = J.buildGame(traders, tradersEn, { fleaMarket: items.fleaMarket, settings: items.settings }, maps, mapsEn);
+  check("game info", G.traders.some((t) => t.resetTime) && G.flea.offerRate > 0 && (G.scavCooldownSeconds ?? 0) > 0,
+    JSON.stringify({ restocks: G.traders.slice(0, 2), flea: G.flea, scav: G.scavCooldownSeconds, goons: G.goons.slice(0, 2) }));
+  const fee = pi && J.fleaFee(I[pi.id]?.basePrice, pi.fleaPrice, G.flea);
+  check("flea fee", fee == null || fee > 0, `M855A1 fee ${fee}`);
   const ammo = J.buildAmmo(I);
   check("ammo", ammo.length > 100, `${ammo.length} rounds`);
 }

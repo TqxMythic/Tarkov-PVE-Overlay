@@ -22,7 +22,10 @@ export const DEFAULT_SETTINGS: Settings = {
   startWithWindows: false,
   display: 0,
   eftLogsPath: null,
-  minimap: { shape: "circle", radiusMeters: 120, size: 170, fullSize: 420, startMode: "off", holdToPeek: true, questMarkers: true, questColor: "#a8966a", bossMarkers: true, mineMarkers: true, sniperMarkers: true, keyMarkers: true, loot: { safe: true, pc: true, stash: true, med: true, weapon: false } },
+  minimap: { shape: "circle", radiusMeters: 120, size: 170, fullSize: 420, startMode: "off", holdToPeek: true, questMarkers: true, questColor: "#a8966a", bossMarkers: true, mineMarkers: true, sniperMarkers: true, keyMarkers: true, trail: true, loot: { safe: true, pc: true, stash: true, med: true, weapon: false } },
+  alerts: { matchFound: true, raidStarting: true, scavReady: true, failedQuest: true, volume: 0.6, scavCooldownMin: 0 },
+  squad: { name: "", code: null },
+  tarkovTracker: { pve: "", regular: "" },
   screenshots: { folder: null, recycleAfterRead: true },
 };
 
@@ -62,6 +65,7 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, any>;
   const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, any>) : {});
   const hk = obj(raw.hotkeys), mm = obj(raw.minimap), sh = obj(raw.screenshots), show = obj(raw.show), tr = obj(raw.tracker);
+  const al = obj(raw.alerts), sq = obj(raw.squad), tt = obj(raw.tarkovTracker);
   return {
     gameMode: pick(raw.gameMode, ["pve", "regular"], base.gameMode),
     panelOpacity: num(raw.panelOpacity, 0.4, 1, base.panelOpacity),
@@ -102,6 +106,7 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
       mineMarkers: bool(mm.mineMarkers, base.minimap.mineMarkers),
       sniperMarkers: bool(mm.sniperMarkers, base.minimap.sniperMarkers),
       keyMarkers: bool(mm.keyMarkers, base.minimap.keyMarkers),
+      trail: bool(mm.trail, base.minimap.trail),
       loot: {
         safe: bool(mm.loot?.safe, base.minimap.loot.safe),
         pc: bool(mm.loot?.pc, base.minimap.loot.pc),
@@ -110,6 +115,19 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
         weapon: bool(mm.loot?.weapon, base.minimap.loot.weapon),
       },
     },
+    alerts: {
+      matchFound: bool(al.matchFound, base.alerts.matchFound),
+      raidStarting: bool(al.raidStarting, base.alerts.raidStarting),
+      scavReady: bool(al.scavReady, base.alerts.scavReady),
+      failedQuest: bool(al.failedQuest, base.alerts.failedQuest),
+      volume: num(al.volume, 0, 1, base.alerts.volume),
+      scavCooldownMin: Math.round(num(al.scavCooldownMin, 0, 60, base.alerts.scavCooldownMin)),
+    },
+    squad: {
+      name: typeof sq.name === "string" ? sq.name.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 24) : base.squad.name,
+      code: sq.code === null || sq.code === "" ? null : squadCode(sq.code) ?? base.squad.code,
+    },
+    tarkovTracker: { pve: ttToken(tt.pve, "PVE_", base.tarkovTracker.pve), regular: ttToken(tt.regular, "PVP_", base.tarkovTracker.regular) },
     screenshots: {
       folder: path(sh.folder, base.screenshots.folder),
       recycleAfterRead: bool(sh.recycleAfterRead, base.screenshots.recycleAfterRead),
@@ -134,4 +152,19 @@ function pick<T extends string>(v: unknown, options: readonly T[], fallback: T):
 function path(v: unknown, fallback: string | null): string | null {
   if (v === null || v === "") return null;
   return typeof v === "string" ? v.trim().slice(0, 500) : fallback;
+}
+
+/** Squad codes look like ABCD-EFGH-JKLM (no 0/O/1/I); typed codes are tidied up. */
+export function squadCode(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const c = v.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return /^[A-HJ-NP-Z2-9]{12}$/.test(c) ? `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}` : null;
+}
+
+/** A TarkovTracker token for the right mode, "" to turn it off; anything else keeps the old one. */
+function ttToken(v: unknown, prefix: string, fallback: string): string {
+  if (v === "" || v === null) return "";
+  if (typeof v !== "string") return fallback;
+  const t = v.trim();
+  return t.startsWith(prefix) && /^[A-Za-z0-9_\-]{8,200}$/.test(t) ? t : fallback;
 }

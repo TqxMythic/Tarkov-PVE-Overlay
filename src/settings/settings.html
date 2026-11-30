@@ -39,9 +39,49 @@
     </section>
 
     <section>
+      <h2>Alerts</h2>
+      <p class="hint">Short chimes from the overlay, so you can tab out while you queue.</p>
+      <label class="row" for="alertMatch"><span>Raid found<small>When matching finishes</small></span>
+        <span class="ctl"><input type="checkbox" id="alertMatch" class="switch"></span></label>
+      <label class="row" for="alertStart"><span>Raid starting<small>When the countdown begins</small></span>
+        <span class="ctl"><input type="checkbox" id="alertStart" class="switch"></span></label>
+      <label class="row" for="alertScav"><span>Scav ready<small>The strip counts down after a scav raid, then chimes</small></span>
+        <span class="ctl"><input type="checkbox" id="alertScav" class="switch"></span></label>
+      <label class="row" for="alertFailed"><span>Failed quest reminder<small>A note on screen when a quest fails, so you restart it</small></span>
+        <span class="ctl"><input type="checkbox" id="alertFailed" class="switch"></span></label>
+      <label class="row" for="alertVolume"><span>Volume</span>
+        <span class="ctl"><input type="range" id="alertVolume" min="0" max="100" step="5"><output for="alertVolume"></output></span></label>
+      <label class="row" for="scavMin"><span>Your scav cooldown<small>Minutes, from your Intel Center and Fence rep. 0 = the game's base time</small></span>
+        <span class="ctl"><input type="range" id="scavMin" min="0" max="40" step="1"><output for="scavMin"></output></span></label>
+      <div class="buttons"><button type="button" id="testSound">Play test sound</button></div>
+    </section>
+
+    <section>
       <h2>Hideout</h2>
       <p class="hint" id="hideoutHint">Set each station's level once. Best crafts then only show what you can run, and the between-raid panels list what to build next.</p>
       <div class="stations" id="stations"><div class="hint">Loading stations…</div></div>
+    </section>
+
+    <section>
+      <h2>Squad</h2>
+      <p class="hint">Friends who enter the same squad code see what each other still needs: items for tracked quests and next hideout upgrades. They show in the price check and the between-raid panels. Only those items and your squad name are shared.</p>
+      <label class="stack" for="squadName"><span>Your name in the squad</span>
+        <input type="text" id="squadName" maxlength="24" placeholder="Squadmate" spellcheck="false"></label>
+      <label class="stack" for="squadCode"><span>Squad code<small>Give it only to your friends</small></span>
+        <input type="text" id="squadCode" maxlength="14" placeholder="ABCD-EFGH-JKLM" spellcheck="false" autocomplete="off"></label>
+      <div class="row"><span id="squadStatus" class="hint">Not in a squad</span>
+        <span class="ctl"><button type="button" id="squadNew">New code</button><button type="button" id="squadCopy">Copy</button><button type="button" id="squadLeave" class="quiet">Leave</button></span></div>
+    </section>
+
+    <section>
+      <h2>TarkovTracker (optional)</h2>
+      <p class="hint">If you use <a href="https://tarkovtracker.org" target="_blank">TarkovTracker</a>, paste a token from its settings page. Quests the game logs as finished or failed, and steps you tick, are marked there too. Import reads your progress from it once.</p>
+      <label class="stack" for="ttPve"><span>PVE token<small>Starts with PVE_</small></span>
+        <input type="password" id="ttPve" placeholder="Off" spellcheck="false" autocomplete="off"></label>
+      <label class="stack" for="ttPvp"><span>PVP token<small>Starts with PVP_</small></span>
+        <input type="password" id="ttPvp" placeholder="Off" spellcheck="false" autocomplete="off"></label>
+      <div class="row"><span id="ttStatus" class="hint"></span>
+        <span class="ctl"><button type="button" id="ttImportPve">Import PVE</button><button type="button" id="ttImportPvp">Import PVP</button></span></div>
     </section>
 
     <section>
@@ -71,6 +111,8 @@
         <span class="ctl"><input type="checkbox" id="sniperMarkers" class="switch"></span></label>
       <label class="row" for="keyMarkers"><span>Locked doors and keys<small>Key icon at each locked door (hover for the key); marked rooms in red, keys your tracked quests need in gold</small></span>
         <span class="ctl"><input type="checkbox" id="keyMarkers" class="switch"></span></label>
+      <label class="row" for="trail"><span>Route trail<small>A dashed line through the spots you took position screenshots at this raid</small></span>
+        <span class="ctl"><input type="checkbox" id="trail" class="switch"></span></label>
       <label class="row" for="lootSafe"><span>Loot: safes<small>Safes and bank safes</small></span>
         <span class="ctl"><input type="checkbox" id="lootSafe" class="switch"></span></label>
       <label class="row" for="lootPc"><span>Loot: PC blocks<small>Computers to check for graphics cards and CPUs</small></span>
@@ -133,6 +175,12 @@
         <button type="button" data-open="settings">Show settings file</button>
       </div>
     </section>
+
+    <section>
+      <h2>About</h2>
+      <p class="hint credits">Maps by <a href="https://tarkov.dev" target="_blank">tarkov.dev</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a>. Game data from <a href="https://tarkov.dev" target="_blank">tarkov.dev</a>. Optional progress sync with <a href="https://tarkovtracker.org" target="_blank">TarkovTracker</a>.</p>
+      <p class="hint">The overlay is free and stays free. It never reads or changes the game's memory, files or network traffic.</p>
+    </section>
   </main>
 
   <footer>
@@ -150,6 +198,8 @@
       <div class="seg fb-type" id="fbType" role="radiogroup" aria-label="Kind of feedback">
         <button type="button" data-v="bug" role="radio">Bug</button><button type="button" data-v="idea" role="radio">Idea</button><button type="button" data-v="data" role="radio">Wrong data</button>
       </div>
+      <label class="fb-label" for="fbAbout" id="fbAboutLabel" hidden>Which item, quest or map? <small>As tarkov.dev names it</small></label>
+      <input type="text" id="fbAbout" maxlength="120" autocomplete="off" spellcheck="false" hidden>
       <label class="fb-label" for="fbMsg">What happened, or what would you like?</label>
       <textarea id="fbMsg" rows="6" maxlength="1500" placeholder="For bugs: what you did, what you expected, what happened instead. For wrong data: which map, quest or item."></textarea>
       <label class="fb-label" for="fbName">Your Discord name <small>Optional, so you can get a reply</small></label>

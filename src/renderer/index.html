@@ -11,6 +11,8 @@
   <main id="panels">
     <!-- Shown for a few seconds when the logs say a map has loaded -->
     <section class="p banner" id="banner" hidden aria-live="polite"></section>
+    <!-- Reminders, e.g. a quest that failed and needs restarting -->
+    <section class="p banner notice" id="notice" hidden aria-live="polite"></section>
 
     <!-- Tracked quests, top left: the steps of the quests you picked (F9), for the map you're on -->
     <section class="p tracker" id="tracker" hidden aria-label="Tracked quests">
@@ -49,6 +51,10 @@
             <div class="ph"><b>Quests</b><span id="bw-qcount"></span></div>
             <div class="pb" id="bw-quests"></div>
           </section>
+          <section class="p bw bw-squad" id="bw-squad-panel" hidden aria-label="Squad">
+            <div class="ph"><b>Squad needs</b><span id="bw-scount"></span></div>
+            <div class="pb" id="bw-squad"></div>
+          </section>
         </div>
         <div class="bw-col">
           <section class="p bw bw-crafts" aria-label="Best crafts">
@@ -59,6 +65,10 @@
           <section class="p bw bw-last" id="bw-last-panel" aria-label="Last raid">
             <div class="ph"><b>Last raid</b><span id="bw-lastmap"></span></div>
             <div class="pb" id="bw-last"></div>
+          </section>
+          <section class="p bw bw-traders" id="bw-traders-panel" hidden aria-label="Trader restocks">
+            <div class="ph"><b>Trader restocks</b><span>in</span></div>
+            <div class="pb" id="bw-traders"></div>
           </section>
         </div>
         <div class="bw-col">
@@ -80,6 +90,7 @@
     <section class="p strip" aria-label="Status">
       <div class="ph"><b id="map">No raid</b><span class="num"><span id="mode">PVE</span><span id="clock"> · <b id="clock-left">--:--</b> <span id="clock-right" class="dimclock">--:--</span></span></span></div>
       <div class="raidline" id="raidline" hidden></div>
+      <div class="raidline row" id="scavline" hidden></div>
       <div class="foot"><span id="status">Looking for game logs…</span><span><span class="key" id="hk-map">F6</span> map · <span class="key" id="hk-toggle">F7</span> hide</span></div>
     </section>
 

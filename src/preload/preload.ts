@@ -31,6 +31,9 @@ const bridge: OverlayBridge = {
   openSettings: () => ipcRenderer.send("overlay:open-settings"),
   onQuestPicker: (cb) => ipcRenderer.on("quests:picker", (_e, open: boolean) => cb(open)),
   onQuestsChanged: (cb) => ipcRenderer.on("quests:changed", () => cb()),
+  onNotify: (cb) => ipcRenderer.on("overlay:notify", (_e, n) => cb(n)),
+  getScavReady: () => ipcRenderer.invoke("scav:get"),
+  onScavReady: (cb) => ipcRenderer.on("scav:ready", (_e, at) => cb(typeof at === "number" ? at : null)),
 };
 
 contextBridge.exposeInMainWorld("overlay", bridge);

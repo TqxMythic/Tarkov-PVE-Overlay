@@ -1,9 +1,9 @@
 // PVE price lookups from tarkov.dev's public JSON data (no key needed).
 // This is public web data only: nothing here touches the game process, its memory or its files.
 import type { AmmoChart, AmmoRow, AmmoStats, BarterOffer, GameMode, PriceItem, PriceSearchResult } from "../shared/types";
-import { searchItems, type CompactBarter, type IndexedItem, type ItemIndex } from "./jsonData";
-import { buyCost, getAmmo, getBarters, getHideout, getItems, getTasks, sellValue, type AmmoInfo, type TaskInfo } from "./tarkovData";
-import { keepFlag, type KeepContext } from "./keep";
+import { fleaFee, searchItems, type CompactBarter, type IndexedItem, type ItemIndex } from "./jsonData";
+import { buyCost, getAmmo, getBarters, getGame, getHideout, getItems, getTasks, sellValue, type AmmoInfo, type TaskInfo } from "./tarkovData";
+import { keepFlag, type KeepContext, type SquadNeedList } from "./keep";
 
 const CACHE_MS = 5 * 60 * 1000;
 
@@ -16,6 +16,8 @@ interface RawItem {
   iconLink: string | null;
   avg24hPrice: number | null;
   lastLowPrice: number | null;
+  /** What the game thinks the item is worth; the flea fee is worked out from it. */
+  basePrice?: number | null;
   updated: string | null;
   sellFor: { priceRUB: number | null; vendor: { name: string; normalizedName: string } }[] | null;
   usedInTasks: { name: string }[] | null;
@@ -54,11 +56,11 @@ const CACHE_MAX = 100;
 const cache = new Map<string, PriceSearchResult>();
 
 /** Price search, plus the keep-or-sell flag for each item when `ctx` is given. */
-export async function searchPrices(query: string, gameMode: GameMode, demo = false, ctx?: KeepContext): Promise<PriceSearchResult> {
+export async function searchPrices(query: string, gameMode: GameMode, demo = false, ctx?: KeepContext, squad: SquadNeedList = []): Promise<PriceSearchResult> {
   const res = await searchPricesRaw(query, gameMode, demo);
   if (!ctx || demo || !res.items.length) return res;
   const [tasks, stations] = await Promise.all([getTasks(gameMode), getHideout(gameMode)]);
-  return { ...res, items: res.items.map((i) => ({ ...i, keep: keepFlag(i.id, tasks.value ?? [], stations.value ?? [], ctx) })) };
+  return { ...res, items: res.items.map((i) => ({ ...i, keep: keepFlag(i.id, tasks.value ?? [], stations.value ?? [], ctx, squad) })) };
 }
 
 async function searchPricesRaw(query: string, gameMode: GameMode, demo = false): Promise<PriceSearchResult> {
@@ -73,8 +75,9 @@ async function searchPricesRaw(query: string, gameMode: GameMode, demo = false):
   try {
     const index = await getItems(gameMode);
     if (!index.value) throw new Error(index.error ?? "tarkov.dev data unavailable");
-    const [barters, tasks] = await Promise.all([getBarters(gameMode), getTasks(gameMode)]);
-    const items = searchItems(index.value, q, 6).map((it) => toPriceItem(withExtras(it, index.value!, barters.value ?? [], tasks.value ?? [])));
+    const [barters, tasks, game] = await Promise.all([getBarters(gameMode), getTasks(gameMode), getGame(gameMode)]);
+    const rates = game.value?.flea ?? null;
+    const items = searchItems(index.value, q, 6).map((it) => toPriceItem(withExtras(it, index.value!, barters.value ?? [], tasks.value ?? []), rates));
     if (items.some((i) => i.ammo)) {
       const ammo = await getAmmo(gameMode);
       for (const i of items) if (i.ammo) i.ammo.sameCaliber = sameCaliber(ammo.value ?? [], i.ammo.caliber, i.id);
@@ -114,8 +117,11 @@ export function withExtras(it: IndexedItem, items: ItemIndex, barters: CompactBa
   };
 }
 
-export function toPriceItem(raw: RawItem): PriceItem {
+export function toPriceItem(raw: RawItem, rates: { offerRate: number; requirementRate: number } | null = null): PriceItem {
   const fleaPrice = raw.avg24hPrice || raw.lastLowPrice || null;
+  const fee = rates ? fleaFee(raw.basePrice, fleaPrice, rates) : null;
+  // What you'd actually get listing it on the flea.
+  const fleaNet = fleaPrice != null ? fleaPrice - (fee ?? 0) : null;
   const traders = (raw.sellFor ?? []).filter((s) => s.vendor.normalizedName !== "flea-market" && s.priceRUB);
   const best = traders.sort((a, b) => (b.priceRUB ?? 0) - (a.priceRUB ?? 0))[0];
   const bestTrader = best ? { name: best.vendor.name, price: best.priceRUB as number } : null;
@@ -123,11 +129,11 @@ export function toPriceItem(raw: RawItem): PriceItem {
 
   let bestPlace: PriceItem["bestPlace"] = null;
   let bestPlaceMargin: number | null = null;
-  if (fleaPrice && bestTrader) {
-    bestPlace = fleaPrice > bestTrader.price ? "flea" : "trader";
-    bestPlaceMargin = Math.abs(fleaPrice - bestTrader.price);
-  } else if (fleaPrice) bestPlace = "flea";
-  else if (bestTrader) bestPlace = "trader";
+  if (fleaNet != null && fleaNet > 0 && bestTrader) {
+    bestPlace = fleaNet > bestTrader.price ? "flea" : "trader";
+    bestPlaceMargin = Math.abs(fleaNet - bestTrader.price);
+  } else if (bestTrader) bestPlace = "trader";
+  else if (fleaPrice) bestPlace = "flea";
 
   return {
     id: raw.id,
@@ -139,6 +145,7 @@ export function toPriceItem(raw: RawItem): PriceItem {
     fleaPrice,
     perSlot: fleaPrice ? Math.round(fleaPrice / slots) : null,
     bestTrader,
+    fleaFee: fee,
     bestPlace,
     bestPlaceMargin,
     questNames: [...new Set((raw.usedInTasks ?? []).map((t) => t.name))],
@@ -238,7 +245,7 @@ export function toBarters(raw: RawItem, fleaPrice: number | null): BarterOffer[]
 /** Sample data for `npm run demo`, so the layout can be checked without a network. */
 function demoItems(q: string): PriceItem[] {
   const sample: RawItem[] = [
-    { id: "demo1", name: "Graphics card", shortName: "GPU", width: 2, height: 1, iconLink: null, avg24hPrice: 412000, lastLowPrice: 405000, updated: new Date().toISOString(),
+    { id: "demo1", name: "Graphics card", shortName: "GPU", width: 2, height: 1, iconLink: null, avg24hPrice: 412000, lastLowPrice: 405000, basePrice: 280000, updated: new Date().toISOString(),
       sellFor: [{ priceRUB: 268000, vendor: { name: "Therapist", normalizedName: "therapist" } }, { priceRUB: 412000, vendor: { name: "Flea Market", normalizedName: "flea-market" } }], usedInTasks: [] },
     { id: "demo2", name: "Gas analyzer", shortName: "GasAn", width: 1, height: 2, iconLink: null, avg24hPrice: 21300, lastLowPrice: 20000, updated: new Date().toISOString(),
       sellFor: [{ priceRUB: 12800, vendor: { name: "Therapist", normalizedName: "therapist" } }], usedInTasks: [{ name: "Gunsmith - Part 1" }, { name: "Sanitary Standards - Part 1" }] },
@@ -254,7 +261,7 @@ function demoItems(q: string): PriceItem[] {
   ];
   const ql = q.toLowerCase();
   const matches = sample.filter((s) => s.name.toLowerCase().includes(ql) || s.shortName.toLowerCase().includes(ql));
-  const items = (matches.length ? matches : sample).map(toPriceItem);
+  const items = (matches.length ? matches : sample).map((r) => toPriceItem(r, { offerRate: 0.05, requirementRate: 0.05 }));
   const demoAmmo = [["M995", 53, 42, 1650], ["M855A1", 44, 49, 1150], ["M856A1", 37, 52, 520], ["M855", 31, 54, 380], ["Warmageddon", 3, 88, 960]].map(
     ([shortName, pen, damage, price]) =>
       ({ caliber: "Caliber556x45NATO", damage, penetrationPower: pen, armorDamage: 50, projectileCount: 1,

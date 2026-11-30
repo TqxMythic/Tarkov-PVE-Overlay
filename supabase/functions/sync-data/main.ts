@@ -1,8 +1,13 @@
 // Supabase Edge Function "sync-data": copies tarkov.dev's JSON files for one mode into the
 // datasets table, with our fixes applied. pg_cron calls it hourly for pve and regular.
 // It needs no secret: whoever calls it, it refreshes a mode at most once every 45 minutes.
+//
+// Our copy outlives tarkov.dev: a download that fails keeps the rows we have, a dataset that shrinks
+// by more than 15% (a broken or half-empty file) isn't saved, and a dataset put on hold
+// (private.restore_dataset) isn't touched. Daily backups: private.dataset_backups.
 // Deployed as a bundle (scripts/build-edge.mjs) because it shares the builders with the app.
-import { buildBarters, buildHideout, buildItems, buildMaps, buildPrices, buildTasks, buildTraders } from "../../../src/main/jsonData.ts";
+import { buildBarters, buildGame, buildHideout, buildItems, buildMaps, buildPrices, buildTasks, buildTraders } from "../../../src/main/jsonData.ts";
+import { datasetSize, shrankTooMuch } from "../../../src/main/syncGuard.ts";
 import { applyFixes, type Fix } from "../../../src/main/fixes.ts";
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void };
@@ -35,10 +40,19 @@ Deno.serve(async (req) => {
       return r.data;
     };
     // One file at a time, so the big ones (items ~17 MB, maps ~9 MB) aren't in memory together.
-    const T = fix("traders", buildTraders(await get(mode, "traders"), await get(mode, "traders_en")));
-    const mapsFile = await get(mode, "maps");
-    const M = fix("maps", buildMaps(mapsFile.maps, await get(mode, "maps_en"), mapsFile.lootContainers));
-    const I = fix("items", buildItems((await get(mode, "items")).items, await get(mode, "items_en"), T));
+    const tradersRaw = await get(mode, "traders");
+    const tradersEn = await get(mode, "traders_en");
+    const T = fix("traders", buildTraders(tradersRaw, tradersEn));
+    const mapsEn = await get(mode, "maps_en");
+    let mapsFile = await get(mode, "maps");
+    const M = fix("maps", buildMaps(mapsFile.maps, mapsEn, mapsFile.lootContainers));
+    const goons = buildGame(undefined, undefined, undefined, mapsFile, mapsEn).goons;
+    mapsFile = null;
+    let itemsFile = await get(mode, "items");
+    const I = fix("items", buildItems(itemsFile.items, await get(mode, "items_en"), T));
+    // Trader restocks, flea fee rates, scav cooldown and Goons reports: small and refreshed often by the app.
+    out.push(["game", { ...buildGame(tradersRaw, tradersEn, { fleaMarket: itemsFile.fleaMarket, settings: itemsFile.settings }, undefined), goons }, 0]);
+    itemsFile = null;
     // Prices alone (a few hundred KB) so the app can refresh them hourly without the 5 MB item file.
     out.push(["prices", buildPrices(I), 0]);
     const tasks = fix("tasks", buildTasks((await get(mode, "tasks")).tasks, await get(mode, "tasks_en"), I, T, M.maps));
@@ -48,16 +62,31 @@ Deno.serve(async (req) => {
     fix("barters", buildBarters(await get(mode, "barters"), T));
     if (Object.keys(I).length < 1000 || tasks.length < 100) throw new Error("tarkov.dev data looks incomplete, not saving");
 
+    // What we already have: sizes (to refuse a dataset that shrank a lot) and holds.
+    const statsRes = await db("rpc/dataset_stats", { method: "POST", body: JSON.stringify({ p_mode: mode }) });
+    const stats: { name: string; n: number; hold_until: string | null }[] = statsRes.ok ? await statsRes.json() : [];
+    const kept: string[] = [];
     const now = new Date().toISOString();
     for (const [name, data, applied] of out) {
+      const old = stats.find((r) => r.name === name);
+      if (old?.hold_until && Date.parse(old.hold_until) > Date.now()) {
+        kept.push(`${name} (on hold)`);
+        continue;
+      }
+      if (old && shrankTooMuch(old.n, datasetSize(data))) {
+        kept.push(`${name} (new copy has ${datasetSize(data)} entries, we have ${old.n})`);
+        continue;
+      }
       const r = await db("datasets?on_conflict=mode,name", {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
         body: JSON.stringify({ mode, name, data, fixes_applied: applied, updated_at: now }),
       });
-      if (!r.ok) throw new Error(`saving ${name}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+      // One dataset failing (e.g. "game" before the 0.3.0 SQL ran) mustn't stop the others.
+      if (!r.ok) kept.push(`${name} (not saved: ${r.status} ${(await r.text()).slice(0, 120)})`);
     }
-    return json({ mode, saved: out.map(([n, , a]) => `${n} (${a} fixes)`), at: now });
+    if (kept.length) console.warn(`kept our copy of: ${kept.join("; ")}`);
+    return json({ mode, saved: out.filter(([n]) => !kept.some((k) => k.startsWith(`${n} `))).map(([n, , a]) => `${n} (${a} fixes)`), kept, at: now });
   } catch (err) {
     console.error(err);
     return json({ mode, error: err instanceof Error ? err.message : String(err) }, 500);

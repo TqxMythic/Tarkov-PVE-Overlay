@@ -3,7 +3,7 @@
 // ToS line (see README): this app never reads or writes game memory, never injects into the game,
 // never reads the screen. It is an ordinary window that sits on top of the game, like Discord's
 // or Overwolf's overlays, and its data comes from public web APIs.
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from "electron";
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, screen, shell, Tray } from "electron";
 import { join } from "node:path";
 import { DEFAULT_SETTINGS, firstRun, loadSettings, normalize, settingsPath, writeSettings } from "./settings";
 import { buildAmmoChart, searchPrices } from "./tarkovApi";
@@ -13,7 +13,9 @@ import { getMapAssets } from "./mapAssets";
 import { Progress } from "./progress";
 import { buildBetween } from "./between";
 import { buildQuests } from "./quests";
-import { getHideout } from "./tarkovData";
+import { getGame, getHideout, getTasks } from "./tarkovData";
+import { newSquadCode, Squad } from "./squad";
+import { TarkovTracker } from "./tarkovTracker";
 import { checkNow, openDownload, restartToUpdate, startUpdates, updateState } from "./updater";
 import { TapOrHold, acceleratorToVk, keyStateReader } from "./holdKey";
 import { checkIn, isUnlocked, loadCodeHashes, tryUnlock } from "./access";
@@ -41,6 +43,8 @@ let betweenVisible = false;
 let betweenTimer: NodeJS.Timeout | null = null;
 let questsOpen = false;
 let ammoOpen = false;
+let squad: Squad | null = null;
+let tracker: TarkovTracker | null = null;
 /** Quests started before this (old logs read at startup) are never auto-tracked. */
 const startedAt = Date.now();
 
@@ -73,6 +77,8 @@ function createWindow(): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // The alert chimes play without a click on the overlay.
+      autoplayPolicy: "no-user-gesture-required",
     },
   });
 
@@ -171,6 +177,7 @@ let questsTimer: NodeJS.Timeout | null = null;
 /** Tracking or ticks changed: refresh the tracker, picker and between panels (batched). */
 function questsChanged() {
   betweenChanged();
+  squad?.changed();
   if (questsTimer) return;
   questsTimer = setTimeout(() => {
     questsTimer = null;
@@ -325,6 +332,8 @@ function startLogWatcher() {
   let prevPhase: RaidState["phase"] | null = null;
   lw.on("state", (s: RaidState) => {
     win?.webContents.send("raid:state", s);
+    // A scav raid started (live, not the startup catch-up): your scav is on cooldown from now.
+    if (prevPhase && prevPhase !== "in-raid" && s.phase === "in-raid" && s.raidType === "scav" && s.startedAt) void startScavCooldown(s.startedAt);
     // Open the between-raid panels when a raid ends, close them when the next one loads.
     // (prevPhase is null on the startup catch-up, which shouldn't pop anything open.)
     if (prevPhase && s.phase !== prevPhase) {
@@ -336,11 +345,33 @@ function startLogWatcher() {
   });
   lw.on("events", (events: LogEvent[]) => {
     if (progress.apply(events, { autoTrack: settings.tracker.autoTrack, autoTrackAfter: startedAt })) questsChanged();
+    // Only what happens while the overlay runs, not old logs read at startup.
+    for (const e of events) {
+      if (e.kind !== "quest" || e.at <= startedAt || e.mode === "unknown" || e.status === "started") continue;
+      tracker?.quest(e.mode, e.taskId, e.status);
+      if (e.status === "failed" && settings.alerts.failedQuest) void notifyFailed(e.mode, e.taskId);
+    }
   });
   void lw.start().then(async () => {
     const done = await lw.backfill(progress.backfilled);
     progress.markBackfilled(done);
   });
+}
+
+/** Your scav's cooldown: Settings → Alerts minutes, else the game's base cooldown. */
+async function startScavCooldown(raidStart: number) {
+  const mode = currentGameMode();
+  const base = settings.alerts.scavCooldownMin > 0 ? settings.alerts.scavCooldownMin * 60 : ((await getGame(mode)).value?.scavCooldownSeconds ?? 1500);
+  const at = raidStart + base * 1000;
+  if (progress.setScavReadyAt(mode, at)) {
+    win?.webContents.send("scav:ready", at);
+    betweenChanged();
+  }
+}
+
+async function notifyFailed(mode: GameMode, taskId: string) {
+  const name = (await getTasks(mode)).value?.find((t) => t.id === taskId)?.name ?? "A quest";
+  win?.webContents.send("overlay:notify", { kind: "quest-failed", text: `${name} failed. Restart it at the trader.` });
 }
 
 /** Price lookups follow the mode the game reports in its logs, falling back to settings. */
@@ -413,6 +444,11 @@ function applySettings(next: Settings): SaveResult {
   if (prev.screenshots.folder !== next.screenshots.folder) startScreenshotWatcher();
   if (prev.display !== next.display && win) win.setBounds(overlayBounds());
   if (prev.startWithWindows !== next.startWithWindows) applyLoginItem();
+  if (prev.squad.code !== next.squad.code || prev.squad.name !== next.squad.name) {
+    if (prev.squad.code && !next.squad.code) void squad?.leave();
+    if (next.squad.code) squad?.start();
+    else squad?.stop();
+  }
   writeSettings(settings);
   tray?.destroy();
   createTray();
@@ -450,7 +486,10 @@ function openSettingsWindow() {
     },
   });
   settingsWin.loadFile(join(__dirname, "../settings/settings.html"));
-  settingsWin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  settingsWin.webContents.setWindowOpenHandler(({ url }) => {
+    if (allowedLink(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
   // If a hotkey recording is interrupted, make sure hotkeys come back.
   settingsWin.on("blur", () => registerHotkeys());
   settingsWin.on("closed", () => {
@@ -487,6 +526,39 @@ ipcMain.on("settings-ui:open-folder", (e, which: unknown) => {
   if (which === "settings") shell.showItemInFolder(settingsPath());
   if (which === "screenshots") shell.openPath(shotWatcher?.folder ?? "");
   if (which === "logs" && logWatcher?.state.logsPath) shell.openPath(logWatcher.state.logsPath);
+});
+
+/** Credits and help links the Settings window may open in the browser. */
+const LINK_HOSTS = ["tarkov.dev", "creativecommons.org", "github.com", "tarkovtracker.org"];
+function allowedLink(url: unknown): url is string {
+  if (typeof url !== "string" || url.length > 300) return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && LINK_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}
+ipcMain.on("settings-ui:open-link", (e, url: unknown) => {
+  if (fromSettingsWin(e) && allowedLink(url)) void shell.openExternal(url);
+});
+ipcMain.on("settings-ui:test-sound", (e) => {
+  if (fromSettingsWin(e)) win?.webContents.send("overlay:notify", { kind: "test-sound", text: "" });
+});
+ipcMain.handle("settings-ui:squad-new", (e) => (fromSettingsWin(e) ? newSquadCode() : ""));
+ipcMain.handle("settings-ui:squad-status", (e) => (fromSettingsWin(e) && squad ? squad.sync() : null));
+ipcMain.handle("settings-ui:tt-import", async (e, which: unknown) => {
+  if (!fromSettingsWin(e) || !tracker) return { ok: false, message: "Not allowed." };
+  const mode: GameMode = which === "regular" ? "regular" : "pve";
+  if (!tracker.enabled(mode)) return { ok: false, message: "Paste your TarkovTracker token first, then Save." };
+  try {
+    const stations = (await getHideout(mode)).value ?? [];
+    const r = progress.importProgress(mode, await tracker.read(mode, stations));
+    questsChanged();
+    return { ok: true, message: `Imported ${r.quests} finished quests, ${r.steps} steps and ${r.stations} hideout levels.` };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : "Couldn't reach TarkovTracker." };
+  }
 });
 
 // ---- Send feedback (form lives in the Settings window) -----------------------------------------
@@ -539,6 +611,7 @@ ipcMain.handle("settings-ui:feedback-send", async (e, input: unknown) => {
     type: String(i.type) as "bug" | "idea" | "data",
     message: String(i.message ?? ""),
     name: String(i.name ?? ""),
+    about: typeof i.about === "string" ? i.about.slice(0, 120) : "",
     diagnostics: i.diagnostics === true,
   };
   const diag = form.diagnostics ? diagnostics({ settings, raid: logWatcher?.state ?? null }) : null;
@@ -564,7 +637,10 @@ ipcMain.handle("settings-ui:hideout", async (e): Promise<HideoutLevels> => {
 ipcMain.handle("settings-ui:hideout-set", (e, id: unknown, level: unknown) => {
   if (!fromSettingsWin(e) || typeof id !== "string" || !id || id.length > 100) return;
   const n = typeof level === "number" && Number.isFinite(level) ? Math.min(10, Math.max(0, Math.round(level))) : 0;
-  if (progress.setHideoutLevel(currentGameMode(), id, n)) betweenChanged();
+  if (progress.setHideoutLevel(currentGameMode(), id, n)) {
+    betweenChanged();
+    squad?.changed();
+  }
 });
 
 function deepMerge(target: any, patch: unknown): any {
@@ -587,13 +663,18 @@ ipcMain.handle("prices:search", (_e, query: unknown) => {
     doneSteps: p.done,
     hideout: p.hideout,
   };
-  return searchPrices(typeof query === "string" ? query.slice(0, 80) : "", mode, DEMO, ctx);
+  const mates = (squad?.current()?.members ?? []).map((m) => ({ name: m.name, needs: m.needs }));
+  return searchPrices(typeof query === "string" ? query.slice(0, 80) : "", mode, DEMO, ctx, mates);
 });
 ipcMain.handle("raid:get", () => logWatcher?.state ?? null);
 ipcMain.handle("player:get", () => lastFix);
 ipcMain.handle("map:assets", (_e, key: unknown) => (typeof key === "string" ? getMapAssets(key, currentGameMode()) : null));
 ipcMain.on("price-check:close", () => setPriceOpen(false));
-ipcMain.handle("between:get", () => buildBetween(currentGameMode(), progress, logWatcher?.state ?? null));
+ipcMain.handle("between:get", () => buildBetween(currentGameMode(), progress, logWatcher?.state ?? null, squad?.current() ?? null));
+ipcMain.handle("scav:get", () => {
+  const at = progress.mode(currentGameMode()).scavReadyAt;
+  return at && at > Date.now() ? at : null;
+});
 ipcMain.handle("quests:get", () => buildQuests(currentGameMode(), progress));
 const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length < 200;
 ipcMain.handle("quests:track", (_e, id: unknown, on: unknown) => {
@@ -603,7 +684,10 @@ ipcMain.handle("quests:favorite", (_e, id: unknown, on: unknown) => {
   if (isId(id) && progress.setFavorite(currentGameMode(), id, on === true)) questsChanged();
 });
 ipcMain.handle("quests:step", (_e, id: unknown, on: unknown) => {
-  if (isId(id) && progress.setStepDone(currentGameMode(), id, on === true)) questsChanged();
+  if (isId(id) && progress.setStepDone(currentGameMode(), id, on === true)) {
+    tracker?.step(currentGameMode(), id, on === true);
+    questsChanged();
+  }
 });
 ipcMain.on("quest-picker:close", () => setQuestPickerOpen(false));
 ipcMain.on("ammo:close", () => setAmmoOpen(false));
@@ -669,6 +753,15 @@ function startApp() {
   settings = loadSettings();
   progress = new Progress();
   minimapMode = settings.minimap.startMode;
+  tracker = new TarkovTracker({ token: (m) => settings.tarkovTracker[m], version: app.getVersion(), fetch: (url, init) => net.fetch(url, init) });
+  squad = new Squad({
+    code: () => settings.squad.code,
+    name: () => settings.squad.name,
+    mode: currentGameMode,
+    progress: () => progress,
+    onChange: betweenChanged,
+  });
+  if (settings.squad.code && !DEMO) squad.start();
   win = createWindow();
   createTray();
   registerHotkeys();
@@ -699,6 +792,7 @@ app.on("will-quit", () => {
   globalShortcut.unregisterAll();
   logWatcher?.stop();
   shotWatcher?.stop();
+  squad?.stop();
   progress?.flush();
 });
 app.on("window-all-closed", () => {

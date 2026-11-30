@@ -9,10 +9,10 @@ import { join } from "node:path";
 import type { GameMode } from "../shared/types";
 import { SUPABASE_KEY, SUPABASE_URL } from "./dbConfig";
 import {
-  applyPrices, buildAmmo, buildBarters, buildCrafts, buildHideout, buildItems, buildMaps, buildPrices, buildTasks, buildTraders,
-  type CompactBarter, type ItemIndex, type Lang, type MapMeta, type PriceTable, type Vendor,
+  applyPrices, buildAmmo, buildBarters, buildCrafts, buildGame, buildHideout, buildItems, buildMaps, buildPrices, buildTasks, buildTraders,
+  type CompactBarter, type GameInfo, type ItemIndex, type Lang, type MapMeta, type PriceTable, type Vendor,
 } from "./jsonData";
-import { createCache, fromFirst, type CacheEntry } from "./dataCache";
+import { createCache, fromFirst as firstOf, type CacheEntry } from "./dataCache";
 
 const dir = () => join(app.getPath("userData"), "data-cache");
 const BASE = "https://json.tarkov.dev";
@@ -29,18 +29,30 @@ export async function fetchJson<T = any>(mode: GameMode, file: string): Promise<
   return json.data;
 }
 
-/** A dataset from our Supabase copy, or null if it's missing, unreachable or more than 6 hours old. */
-async function fromDb<T>(mode: GameMode, name: string): Promise<T | null> {
+/**
+ * A dataset from our Supabase copy, or null if it's missing, unreachable or more than 6 hours old.
+ * With anyAge, an old copy is fine too: the last resort when tarkov.dev is down as well, so the
+ * overlay keeps working from our database even if tarkov.dev goes away.
+ */
+async function fromDb<T>(mode: GameMode, name: string, anyAge = false): Promise<T | null> {
   try {
     const url = `${SUPABASE_URL}/rest/v1/datasets?select=data,updated_at&mode=eq.${mode}&name=eq.${name}`;
     const res = await net.fetch(url, { headers: { apikey: SUPABASE_KEY, Accept: "application/json" }, signal: AbortSignal.timeout(DB_TIMEOUT_MS) });
     if (!res.ok) return null;
     const row = ((await res.json()) as { data: T; updated_at: string }[])[0];
-    if (!row || Date.now() - Date.parse(row.updated_at) > 6 * 3600_000) return null;
+    if (!row || (!anyAge && Date.now() - Date.parse(row.updated_at) > 6 * 3600_000)) return null;
     return row.data;
   } catch {
     return null;
   }
+}
+
+/**
+ * Our fresh copy, then tarkov.dev, then our copy however old it is. `name` is the dataset the
+ * first source reads; the last resort reads the same one.
+ */
+function fromFirst<T>(sources: (() => Promise<T | null>)[], fallback?: { mode: GameMode; name: string }): Promise<T> {
+  return firstOf(fallback ? [...sources, () => fromDb<T>(fallback.mode, fallback.name, true)] : sources);
 }
 
 const cache = createCache({
@@ -68,7 +80,7 @@ export function getTraders(mode: GameMode) {
         const [t, en] = await Promise.all([fetchJson(mode, "traders"), fetchJson<Lang>(mode, "traders_en")]);
         return buildTraders(t, en);
       },
-    ]);
+    ], { mode, name: "traders" });
   });
 }
 
@@ -81,12 +93,13 @@ function downloadItems(mode: GameMode): Promise<ItemIndex> {
       const [data, en] = await Promise.all([fetchJson<{ items: unknown }>(mode, "items"), fetchJson<Lang>(mode, "items_en")]);
       return buildItems(data.items as Record<string, unknown>, en, traders);
     },
-  ]);
+  ], { mode, name: "items" });
 }
 
 /** Names, sizes and ammo stats only change with game patches: downloaded once a day. */
 function getItemBase(mode: GameMode) {
-  return cached<ItemIndex>(`j-items-${mode}`, 24 * HOUR, () => downloadItems(mode));
+  // "items2": copies cached before 0.3.0 lack basePrice (needed for the flea fee).
+  return cached<ItemIndex>(`j-items2-${mode}`, 24 * HOUR, () => downloadItems(mode));
 }
 
 /**
@@ -95,7 +108,7 @@ function getItemBase(mode: GameMode) {
  */
 function getPrices(mode: GameMode) {
   return cached<PriceTable>(`j-prices-${mode}`, HOUR, () =>
-    fromFirst([() => fromDb<PriceTable>(mode, "prices"), async () => buildPrices(await downloadItems(mode))]),
+    fromFirst([() => fromDb<PriceTable>(mode, "prices"), async () => buildPrices(await downloadItems(mode))], { mode, name: "prices" }),
   );
 }
 
@@ -115,6 +128,25 @@ export async function getItems(mode: GameMode): Promise<{ value: ItemIndex | nul
   return { value: m.value, error };
 }
 
+/** Trader restocks, flea fee rates, scav cooldown and Goons reports: small and refreshed every 20 minutes. */
+export function getGame(mode: GameMode) {
+  return cached<GameInfo>(`j-game-${mode}`, HOUR / 3, () =>
+    fromFirst(
+      [
+        () => fromDb<GameInfo>(mode, "game"),
+        async () => {
+          const [t, ten, items, maps, men] = await Promise.all([
+            fetchJson(mode, "traders"), fetchJson<Lang>(mode, "traders_en"), fetchJson<Record<string, unknown>>(mode, "items"),
+            fetchJson<Record<string, unknown>>(mode, "maps"), fetchJson<Lang>(mode, "maps_en"),
+          ]);
+          return buildGame(t, ten, { fleaMarket: items.fleaMarket, settings: items.settings }, maps, men);
+        },
+      ],
+      { mode, name: "game" },
+    ),
+  );
+}
+
 export function getMapMeta(mode: GameMode) {
   // "maps5": copies cached before 0.2.4 lack loot and locks (older ones snipers, bosses, mines).
   return cached<MapMeta>(`j-maps5-${mode}`, 24 * HOUR, async () => {
@@ -124,7 +156,7 @@ export function getMapMeta(mode: GameMode) {
         const [data, en] = await Promise.all([fetchJson<{ maps: unknown }>(mode, "maps"), fetchJson<Lang>(mode, "maps_en")]);
         return buildMaps(data.maps as Record<string, unknown>, en, (data as { lootContainers?: Record<string, unknown> }).lootContainers);
       },
-    ]);
+    ], { mode, name: "maps" });
   });
 }
 
@@ -163,7 +195,7 @@ export function getTasks(mode: GameMode) {
         const [data, en] = await Promise.all([fetchJson<{ tasks: unknown }>(mode, "tasks"), fetchJson<Lang>(mode, "tasks_en")]);
         return buildTasks(data.tasks as Record<string, unknown>, en, items, traders, maps.maps);
       },
-    ]);
+    ], { mode, name: "tasks" });
   });
 }
 
@@ -189,6 +221,8 @@ export interface StationInfo {
   name: string;
   normalizedName: string;
   levels: {
+    /** tarkov.dev's id for this level (TarkovTracker uses it too); missing in data saved before 0.3.0. */
+    id?: string;
     level: number;
     constructionTime: number;
     itemRequirements: { count: number; item: { id: string; name: string; shortName: string } | null }[];
@@ -208,7 +242,7 @@ export function getHideout(mode: GameMode) {
         const [data, en] = await Promise.all([fetchJson(mode, "hideout"), fetchJson<Lang>(mode, "hideout_en")]);
         return buildHideout(data, en, items, traders);
       },
-    ]);
+    ], { mode, name: "hideout" });
   });
 }
 
@@ -217,7 +251,7 @@ export async function getCrafts(mode: GameMode): Promise<{ value: CraftInfo[] | 
   const [items, stations, raw] = await Promise.all([
     getItems(mode),
     getHideout(mode),
-    cached<unknown>(`j-crafts-${mode}`, 24 * HOUR, () => fromFirst([() => fromDb(mode, "crafts"), () => fetchJson(mode, "crafts")])),
+    cached<unknown>(`j-crafts-${mode}`, 24 * HOUR, () => fromFirst([() => fromDb(mode, "crafts"), () => fetchJson(mode, "crafts")], { mode, name: "crafts" })),
   ]);
   const error = items.error ?? stations.error ?? raw.error;
   if (!items.value || !raw.value) return { value: null, error };
@@ -235,7 +269,7 @@ export function getBarters(mode: GameMode) {
     fromFirst([
       () => fromDb<CompactBarter[]>(mode, "barters"),
       async () => buildBarters(await fetchJson(mode, "barters"), await must(getTraders(mode))),
-    ]),
+    ], { mode, name: "barters" }),
   );
 }
 
