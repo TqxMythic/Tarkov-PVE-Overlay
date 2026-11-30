@@ -20,6 +20,8 @@ Right now it does six things:
 - **Squads** (Settings → Squad): friends with the same squad code see what each other still needs for
   tracked quests and hideout upgrades, in the between-raid panels and as "Keep" in the price check. Only those
   items and a squad name go through the overlay's own server, from activated PCs.
+- **Backup** (Settings → Backup): your quest progress, hideout levels and flea sales are backed up to the
+  overlay's own server by themselves. Type your backup code on a new PC to bring them over. Can be turned off.
 - **Alerts** (Settings → Alerts): chimes when a raid is found and when it starts, a scav cooldown timer on the
   status strip, and a reminder when a quest fails. Trader restock times and Goons sightings show between raids.
   Each of these, the flea fee row and the route trail can be turned off in Settings.

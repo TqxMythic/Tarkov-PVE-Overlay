@@ -49,3 +49,9 @@ access-codes.json (scripts/access-code.mjs) is now only an offline fallback for 
 - **Squads.** `public.squad_sync` (callable with the anon key, but only by activated PCs) stores each PC's
   needs in `private.squad_members` and returns its squadmates'. Codes look like `ABCD-EFGH-JKLM`; 10 PCs per
   squad; rows unused for 30 days are removed.
+
+## 0.3.1: progress backup (`v031-setup.sql`)
+
+`public.progress_sync` (anon key, activated PCs only) keeps each player's progress in
+`private.progress_backups`, keyed by the SHA-256 of their private backup code (the code itself never
+leaves their PC). Backups unused for a year are removed.

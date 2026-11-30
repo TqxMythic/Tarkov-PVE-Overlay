@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   minimap: { shape: "circle", radiusMeters: 120, size: 170, fullSize: 420, startMode: "off", holdToPeek: true, questMarkers: true, questColor: "#a8966a", bossMarkers: true, mineMarkers: true, sniperMarkers: true, keyMarkers: true, trail: true, loot: { safe: true, pc: true, stash: true, med: true, weapon: false } },
   alerts: { matchFound: true, raidStarting: true, scavReady: true, failedQuest: true, volume: 0.6, scavCooldownMin: 0 },
   squad: { name: "", code: null },
+  backup: { enabled: true, code: null },
   screenshots: { folder: null, recycleAfterRead: true },
 };
 
@@ -64,7 +65,7 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, any>;
   const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, any>) : {});
   const hk = obj(raw.hotkeys), mm = obj(raw.minimap), sh = obj(raw.screenshots), show = obj(raw.show), tr = obj(raw.tracker);
-  const al = obj(raw.alerts), sq = obj(raw.squad);
+  const al = obj(raw.alerts), sq = obj(raw.squad), bk = obj(raw.backup);
   return {
     gameMode: pick(raw.gameMode, ["pve", "regular"], base.gameMode),
     panelOpacity: num(raw.panelOpacity, 0.4, 1, base.panelOpacity),
@@ -125,6 +126,10 @@ export function normalize(input: unknown, base: Settings = DEFAULT_SETTINGS): Se
       failedQuest: bool(al.failedQuest, base.alerts.failedQuest),
       volume: num(al.volume, 0, 1, base.alerts.volume),
       scavCooldownMin: Math.round(num(al.scavCooldownMin, 0, 60, base.alerts.scavCooldownMin)),
+    },
+    backup: {
+      enabled: bool(bk.enabled, base.backup.enabled),
+      code: squadCode(bk.code) ?? base.backup.code,
     },
     squad: {
       name: typeof sq.name === "string" ? sq.name.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 24) : base.squad.name,

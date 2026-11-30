@@ -24,6 +24,7 @@ const api: SettingsBridge = {
   testSound: () => ipcRenderer.send("settings-ui:test-sound"),
   newSquadCode: () => ipcRenderer.invoke("settings-ui:squad-new"),
   squadStatus: () => ipcRenderer.invoke("settings-ui:squad-status"),
+  backupStatus: () => ipcRenderer.invoke("settings-ui:backup-status"),
   openLink: (url) => ipcRenderer.send("settings-ui:open-link", url),
 };
 

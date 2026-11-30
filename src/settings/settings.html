@@ -82,6 +82,17 @@
     </section>
 
     <section>
+      <h2>Backup</h2>
+      <p class="hint">Your quests, ticked steps, hideout levels and flea sales are backed up to the overlay's own server by themselves every few minutes. On a new PC, type your backup code below once and everything comes back. Keep the code private.</p>
+      <label class="row" for="backupOn"><span>Back up my progress</span>
+        <span class="ctl"><input type="checkbox" id="backupOn" class="switch"></span></label>
+      <label class="stack" for="backupCode"><span>Your backup code<small>Type the code from your old PC here to bring its progress over</small></span>
+        <input type="text" id="backupCode" maxlength="14" placeholder="ABCD-EFGH-JKLM" spellcheck="false" autocomplete="off"></label>
+      <div class="row"><span id="backupStatus" class="hint"></span>
+        <span class="ctl"><button type="button" id="backupCopy">Copy</button><button type="button" id="backupNow">Back up now</button></span></div>
+    </section>
+
+    <section>
       <h2>Map</h2>
       <div class="row"><span>Mini map shape</span>
         <span class="ctl seg" id="shape" role="radiogroup" aria-label="Mini map shape">
